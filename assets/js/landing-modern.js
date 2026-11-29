@@ -6,10 +6,8 @@
 document.addEventListener('DOMContentLoaded', () => {
   // --- 1. Element References ---
   const header = document.querySelector('.site-header');
-  const hamburger = document.querySelector('.hamburger');
-  const navMenu = document.querySelector('.nav-menu');
-  const mobileOverlay = document.querySelector('.mobile-overlay');
-  const drawerCloseBtn = document.getElementById('drawerCloseBtn');
+  const hamburger = document.getElementById('hamburgerBtn');
+  const navMenu = document.getElementById('navMenu');
   const navLinks = document.querySelectorAll('.nav-menu .nav-link');
   const filterTabs = document.querySelectorAll('.filter-tab');
   const serviceCards = document.querySelectorAll('.service-card');
@@ -30,27 +28,17 @@ document.addEventListener('DOMContentLoaded', () => {
     highlightNavOnScroll();
   }, { passive: true });
 
-  // --- 3. Robust Mobile Menu Navigation ---
-  function openMobileMenu(e) {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+  // --- 3. Clean Mobile Menu Navigation (Single Toggle, No Overlay) ---
+  function openMobileMenu() {
     hamburger?.classList.add('active');
+    hamburger?.setAttribute('aria-expanded', 'true');
     navMenu?.classList.add('active');
-    mobileOverlay?.classList.add('active');
-    document.body.classList.add('menu-open');
   }
 
-  function closeMobileMenu(e) {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+  function closeMobileMenu() {
     hamburger?.classList.remove('active');
+    hamburger?.setAttribute('aria-expanded', 'false');
     navMenu?.classList.remove('active');
-    mobileOverlay?.classList.remove('active');
-    document.body.classList.remove('menu-open');
   }
 
   if (hamburger) {
@@ -59,26 +47,14 @@ document.addEventListener('DOMContentLoaded', () => {
       e.stopPropagation();
       const isOpen = navMenu?.classList.contains('active');
       if (isOpen) {
-        closeMobileMenu(e);
+        closeMobileMenu();
       } else {
-        openMobileMenu(e);
+        openMobileMenu();
       }
     });
   }
 
-  if (drawerCloseBtn) {
-    drawerCloseBtn.addEventListener('click', (e) => {
-      closeMobileMenu(e);
-    });
-  }
-
-  if (mobileOverlay) {
-    mobileOverlay.addEventListener('click', (e) => {
-      closeMobileMenu(e);
-    });
-  }
-
-  // Close when tapping a navigation anchor link
+  // Close when tapping any navigation link
   navLinks.forEach(link => {
     link.addEventListener('click', () => {
       closeMobileMenu();
@@ -89,6 +65,15 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && navMenu?.classList.contains('active')) {
       closeMobileMenu();
+    }
+  });
+
+  // Close when clicking outside the menu and hamburger
+  document.addEventListener('click', (e) => {
+    if (navMenu?.classList.contains('active')) {
+      if (!navMenu.contains(e.target) && !hamburger?.contains(e.target)) {
+        closeMobileMenu();
+      }
     }
   });
 

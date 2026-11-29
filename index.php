@@ -81,13 +81,6 @@ require_once 'includes/auth.php';
 
         <!-- Navigation Links & Drawer -->
         <ul class="nav-menu" id="navMenu">
-          <li class="mobile-drawer-header">
-            <div class="drawer-brand">
-              <img src="assets/images/logo-clean.png" alt="Denthub" onerror="this.src='assets/images/logobluetransparent.png'">
-              <span>Dent<strong>hub</strong></span>
-            </div>
-            <button type="button" class="drawer-close-btn" id="drawerCloseBtn" aria-label="Close menu">&times;</button>
-          </li>
           <li><a href="#home" class="nav-link active">Home</a></li>
           <li><a href="#about" class="nav-link">About Us</a></li>
           <li><a href="#services" class="nav-link">Services</a></li>
@@ -172,8 +165,6 @@ require_once 'includes/auth.php';
       </nav>
     </div>
   </header>
-
-  <div class="mobile-overlay" id="mobileOverlay"></div>
 
   <!-- =========================================================================
        HERO SECTION

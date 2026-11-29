@@ -514,20 +514,22 @@ button, input, select, textarea {
 
   .nav-menu {
     position: fixed;
-    top: 0;
+    top: var(--header-height);
     right: 0;
     transform: translateX(100%);
     width: 86%;
     max-width: 360px;
-    height: 100vh;
-    height: 100dvh;
+    height: calc(100vh - var(--header-height));
+    height: calc(100dvh - var(--header-height));
     background-color: #ffffff;
     flex-direction: column;
     align-items: stretch;
     padding: 1.5rem 1.75rem 2.5rem 1.75rem;
-    box-shadow: -8px 0 30px rgba(0, 0, 0, 0.18);
+    box-shadow: -8px 12px 25px rgba(0, 0, 0, 0.12);
+    border-left: 1px solid var(--border-color);
+    border-top: 1px solid var(--border-color);
     transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    z-index: 1060;
+    z-index: 1040;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
@@ -536,62 +538,11 @@ button, input, select, textarea {
     transform: translateX(0);
   }
 
-  /* Drawer Top Header with close button */
-  .mobile-drawer-header {
-    display: flex !important;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 1rem;
-    margin-bottom: 1rem;
-    border-bottom: 1px solid var(--border-color);
-    width: 100%;
-  }
-
-  .drawer-brand {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-family: var(--font-heading);
-    font-size: 1.25rem;
-    font-weight: 800;
-    color: var(--secondary);
-  }
-
-  .drawer-brand span strong {
-    color: var(--primary);
-  }
-
-  .drawer-brand img {
-    height: 34px;
-    width: auto;
-  }
-
-  .drawer-close-btn {
-    background: #f1f5f9;
-    border: none;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.4rem;
-    line-height: 1;
-    color: var(--text-body);
-    cursor: pointer;
-    transition: all var(--transition-fast);
-  }
-
-  .drawer-close-btn:hover {
-    background: #fee2e2;
-    color: var(--danger);
-  }
-
   .nav-link {
     font-size: 1.05rem;
     font-weight: 600;
     width: 100%;
-    padding: 0.75rem 0;
+    padding: 0.85rem 0;
     border-bottom: 1px solid var(--border-color);
     white-space: normal;
   }
@@ -599,25 +550,8 @@ button, input, select, textarea {
   .mobile-drawer-cta {
     display: block !important;
     width: 100%;
-    margin-top: 1.25rem;
+    margin-top: 1.5rem;
   }
-}
-
-.mobile-overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background-color: rgba(15, 23, 42, 0.45);
-  z-index: 1050;
-  transition: opacity 0.25s ease;
-}
-
-.mobile-overlay.active {
-  display: block;
-}
-
-body.menu-open {
-  overflow: hidden;
 }
 
 /* ==========================================================================
