@@ -9,39 +9,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const hamburger = document.querySelector('.hamburger');
   const navMenu = document.querySelector('.nav-menu');
   const mobileOverlay = document.querySelector('.mobile-overlay');
-  const navLinks = document.querySelectorAll('.nav-link');
+  const drawerCloseBtn = document.getElementById('drawerCloseBtn');
+  const navLinks = document.querySelectorAll('.nav-menu .nav-link');
   const filterTabs = document.querySelectorAll('.filter-tab');
   const serviceCards = document.querySelectorAll('.service-card');
   const scrollTopBtn = document.querySelector('.scroll-top-btn');
   const accordionItems = document.querySelectorAll('.accordion-item');
+  const userMenuBtn = document.getElementById('userMenuBtn');
+  const userDropdownPanel = document.getElementById('userDropdownPanel');
 
-  // Modal elements
-  const bookingModal = document.getElementById('bookingModal');
-  const closeModalBtns = document.querySelectorAll('.close-modal-trigger');
-  const openModalBtns = document.querySelectorAll('.open-booking-modal');
-  const appointmentForm = document.getElementById('appointmentForm');
-  const modalServiceSelect = document.getElementById('modalService');
-  const modalBranchSelect = document.getElementById('modalBranch');
-  const modalDateInput = document.getElementById('modalDate');
-
-  // Quick action bar in hero
-  const quickBranch = document.getElementById('quickBranch');
-  const quickService = document.getElementById('quickService');
-  const quickDate = document.getElementById('quickDate');
-  const quickBookBtn = document.getElementById('quickBookBtn');
-
-  // Toast
-  const toastNotification = document.getElementById('toastNotification');
-  const toastMessage = document.getElementById('toastMessage');
-
-  // --- 2. Set Minimum Date on Date Inputs (Today) ---
-  const today = new Date().toISOString().split('T')[0];
-  if (modalDateInput) modalDateInput.min = today;
-  if (quickDate) quickDate.min = today;
-
-  // --- 3. Sticky Header Scroll Effect ---
+  // --- 2. Sticky Header Scroll Effect ---
   window.addEventListener('scroll', () => {
-    if (window.scrollY > 40) {
+    if (window.scrollY > 30) {
       header?.classList.add('scrolled');
       if (scrollTopBtn) scrollTopBtn.classList.add('visible');
     } else {
@@ -49,45 +28,71 @@ document.addEventListener('DOMContentLoaded', () => {
       if (scrollTopBtn) scrollTopBtn.classList.remove('visible');
     }
     highlightNavOnScroll();
-  });
+  }, { passive: true });
 
-  // --- 4. Mobile Menu Navigation ---
-  function openMobileMenu() {
+  // --- 3. Robust Mobile Menu Navigation ---
+  function openMobileMenu(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     hamburger?.classList.add('active');
     navMenu?.classList.add('active');
     mobileOverlay?.classList.add('active');
-    document.body.style.overflow = 'hidden';
+    document.body.classList.add('menu-open');
   }
 
-  function closeMobileMenu() {
+  function closeMobileMenu(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     hamburger?.classList.remove('active');
     navMenu?.classList.remove('active');
     mobileOverlay?.classList.remove('active');
-    document.body.style.overflow = '';
+    document.body.classList.remove('menu-open');
   }
 
   if (hamburger) {
-    hamburger.addEventListener('click', () => {
+    hamburger.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       const isOpen = navMenu?.classList.contains('active');
       if (isOpen) {
-        closeMobileMenu();
+        closeMobileMenu(e);
       } else {
-        openMobileMenu();
+        openMobileMenu(e);
       }
     });
   }
 
-  if (mobileOverlay) {
-    mobileOverlay.addEventListener('click', closeMobileMenu);
+  if (drawerCloseBtn) {
+    drawerCloseBtn.addEventListener('click', (e) => {
+      closeMobileMenu(e);
+    });
   }
 
+  if (mobileOverlay) {
+    mobileOverlay.addEventListener('click', (e) => {
+      closeMobileMenu(e);
+    });
+  }
+
+  // Close when tapping a navigation anchor link
   navLinks.forEach(link => {
     link.addEventListener('click', () => {
       closeMobileMenu();
     });
   });
 
-  // --- 5. Active Nav Highlight on Scroll ---
+  // Close on Escape key
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && navMenu?.classList.contains('active')) {
+      closeMobileMenu();
+    }
+  });
+
+  // --- 4. Active Nav Highlight on Scroll ---
   const sections = document.querySelectorAll('section[id]');
   function highlightNavOnScroll() {
     const scrollY = window.pageYOffset;
@@ -95,7 +100,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const sectionHeight = current.offsetHeight;
       const sectionTop = current.offsetTop - 120;
       const sectionId = current.getAttribute('id');
-      const targetLink = document.querySelector(`.nav-link[href*="#${sectionId}"]`);
+      const targetLink = document.querySelector(`.nav-menu .nav-link[href*="#${sectionId}"]`);
       if (targetLink) {
         if (scrollY > sectionTop && scrollY <= sectionTop + sectionHeight) {
           targetLink.classList.add('active');
@@ -106,7 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // --- 6. Scroll to Top ---
+  // --- 5. Scroll to Top ---
   if (scrollTopBtn) {
     scrollTopBtn.addEventListener('click', () => {
       window.scrollTo({
@@ -116,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // --- 7. Services Category Filter ---
+  // --- 6. Services Category Filter ---
   if (filterTabs.length > 0) {
     filterTabs.forEach(tab => {
       tab.addEventListener('click', () => {
@@ -128,7 +133,6 @@ document.addEventListener('DOMContentLoaded', () => {
           const category = card.getAttribute('data-category');
           if (filterValue === 'all' || category === filterValue || category?.includes(filterValue)) {
             card.style.display = 'flex';
-            card.style.animation = 'fadeIn 0.35s ease';
           } else {
             card.style.display = 'none';
           }
@@ -137,118 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // --- 8. Appointment Modal Handlers ---
-  function openModal(prefillBranch = '', prefillService = '', prefillDate = '') {
-    if (!bookingModal) return;
-
-    if (prefillBranch && modalBranchSelect) {
-      if (prefillBranch === '2' || (typeof prefillBranch === 'string' && prefillBranch.toLowerCase().includes('tondo'))) {
-        modalBranchSelect.value = '2';
-      } else {
-        modalBranchSelect.value = '1';
-      }
-    }
-    if (prefillService && modalServiceSelect) {
-      // Find matching option
-      let found = false;
-      for (let i = 0; i < modalServiceSelect.options.length; i++) {
-        if (modalServiceSelect.options[i].value.toLowerCase().includes(prefillService.toLowerCase()) ||
-            prefillService.toLowerCase().includes(modalServiceSelect.options[i].value.toLowerCase())) {
-          modalServiceSelect.selectedIndex = i;
-          found = true;
-          break;
-        }
-      }
-      if (!found) {
-        modalServiceSelect.value = prefillService;
-      }
-    }
-    if (prefillDate && modalDateInput) {
-      modalDateInput.value = prefillDate;
-    }
-
-    bookingModal.classList.add('open');
-    document.body.style.overflow = 'hidden';
-  }
-
-  function closeModal() {
-    if (!bookingModal) return;
-    bookingModal.classList.remove('open');
-    document.body.style.overflow = '';
-  }
-
-  openModalBtns.forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      // If user holds Ctrl/Cmd or wants standard navigation, allow it
-      if (e.metaKey || e.ctrlKey) return;
-      e.preventDefault();
-      const branch = btn.getAttribute('data-branch') || '';
-      const service = btn.getAttribute('data-service') || '';
-      openModal(branch, service);
-    });
-  });
-
-  closeModalBtns.forEach(btn => {
-    btn.addEventListener('click', closeModal);
-  });
-
-  // Close modal when clicking backdrop
-  if (bookingModal) {
-    bookingModal.addEventListener('click', (e) => {
-      if (e.target === bookingModal) {
-        closeModal();
-      }
-    });
-  }
-
-  // Close on Escape key
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && bookingModal?.classList.contains('open')) {
-      closeModal();
-    }
-  });
-
-  // Quick Booking Bar in Hero Trigger
-  if (quickBookBtn) {
-    quickBookBtn.addEventListener('click', () => {
-      const selectedBranch = quickBranch ? quickBranch.value : '1';
-      const selectedService = quickService ? quickService.value : '';
-      const selectedDate = quickDate ? quickDate.value : '';
-      
-      // Directly proceed to clinic scheduler with query parameters
-      let targetUrl = 'book-appointment.php?branch_id=' + encodeURIComponent(selectedBranch);
-      if (selectedService) targetUrl += '&service=' + encodeURIComponent(selectedService);
-      if (selectedDate) targetUrl += '&date=' + encodeURIComponent(selectedDate);
-      window.location.href = targetUrl;
-    });
-  }
-
-  // --- 9. Toast Notification Helper ---
-  function showToast(message, duration = 4500) {
-    if (!toastNotification || !toastMessage) return;
-    toastMessage.textContent = message;
-    toastNotification.classList.add('show');
-    setTimeout(() => {
-      toastNotification.classList.remove('show');
-    }, duration);
-  }
-
-  // --- 10. Appointment Form Submission Handler ---
-  if (appointmentForm) {
-    appointmentForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const branchVal = modalBranchSelect ? modalBranchSelect.value : '1';
-      const serviceVal = modalServiceSelect ? modalServiceSelect.value : '';
-      const dateVal = modalDateInput ? modalDateInput.value : '';
-
-      let targetUrl = 'book-appointment.php?branch_id=' + encodeURIComponent(branchVal);
-      if (serviceVal) targetUrl += '&service=' + encodeURIComponent(serviceVal);
-      if (dateVal) targetUrl += '&date=' + encodeURIComponent(dateVal);
-      window.location.href = targetUrl;
-    });
-  }
-
-  // --- 11. FAQ Accordion Logic ---
+  // --- 7. FAQ Accordion Logic ---
   accordionItems.forEach(item => {
     const headerBtn = item.querySelector('.accordion-header');
     const bodyContent = item.querySelector('.accordion-body');
@@ -287,13 +180,8 @@ document.addEventListener('DOMContentLoaded', () => {
       firstBody.style.maxHeight = firstBody.scrollHeight + 30 + 'px';
     }
   }
-});
 
-
-// --- 12. User Profile Dropdown in Navbar ---
-document.addEventListener('DOMContentLoaded', () => {
-  const userMenuBtn = document.getElementById('userMenuBtn');
-  const userDropdownPanel = document.getElementById('userDropdownPanel');
+  // --- 8. Patient Auth Dropdown (Desktop Navbar) ---
   if (userMenuBtn && userDropdownPanel) {
     userMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -301,13 +189,14 @@ document.addEventListener('DOMContentLoaded', () => {
       userMenuBtn.setAttribute('aria-expanded', !isExpanded);
       userDropdownPanel.classList.toggle('show');
     });
+
     document.addEventListener('click', () => {
       userMenuBtn.setAttribute('aria-expanded', 'false');
       userDropdownPanel.classList.remove('show');
     });
   }
 
-  // --- 13. Facebook Review Embed Toggles ---
+  // --- 9. Verified Facebook Review Embed Toggles ---
   const reviewToggleBtns = document.querySelectorAll('.review-embed-toggle-btn');
   reviewToggleBtns.forEach(btn => {
     btn.addEventListener('click', () => {
@@ -318,14 +207,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isOpen) {
           targetContainer.classList.remove('open');
           btn.innerHTML = `
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path></svg>
-            View Official Facebook Post
+            <i class="bi bi-facebook"></i> View Verified Facebook Post
           `;
         } else {
           targetContainer.classList.add('open');
           btn.innerHTML = `
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            Hide Facebook Embed
+            <i class="bi bi-x-lg"></i> Hide Facebook Embed
           `;
         }
       }

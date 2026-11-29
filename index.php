@@ -79,8 +79,15 @@ require_once 'includes/auth.php';
           </div>
         </a>
 
-        <!-- Navigation Links -->
+        <!-- Navigation Links & Drawer -->
         <ul class="nav-menu" id="navMenu">
+          <li class="mobile-drawer-header">
+            <div class="drawer-brand">
+              <img src="assets/images/logo-clean.png" alt="Denthub" onerror="this.src='assets/images/logobluetransparent.png'">
+              <span>Dent<strong>hub</strong></span>
+            </div>
+            <button type="button" class="drawer-close-btn" id="drawerCloseBtn" aria-label="Close menu">&times;</button>
+          </li>
           <li><a href="#home" class="nav-link active">Home</a></li>
           <li><a href="#about" class="nav-link">About Us</a></li>
           <li><a href="#services" class="nav-link">Services</a></li>
@@ -89,31 +96,31 @@ require_once 'includes/auth.php';
           <li><a href="#reviews" class="nav-link">Reviews</a></li>
           <li><a href="#faqs" class="nav-link">FAQs</a></li>
           
-          <!-- Mobile Drawer Auth / Action -->
+          <!-- Mobile Drawer Auth Actions -->
           <?php if (isPatientLoggedIn()): ?>
             <?php 
               $patient = getCurrentPatient();
               $patient_name = $patient ? htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']) : htmlspecialchars($_SESSION['patient_name'] ?? 'Patient');
             ?>
             <li class="mobile-drawer-cta">
-              <a href="patient/dashboard.php" class="btn btn-secondary" style="width: 100%; margin-bottom: 0.5rem;">
-                <i class="bi bi-grid me-2"></i> Patient Dashboard (<?php echo $patient_name; ?>)
+              <a href="patient/dashboard.php" class="btn btn-secondary" style="width: 100%; margin-bottom: 0.5rem; justify-content: center;">
+                <i class="bi bi-grid me-2"></i> Dashboard (<?php echo $patient_name; ?>)
               </a>
-              <a href="logout.php" class="btn btn-outline" style="width: 100%; color: var(--danger); border-color: var(--danger);">
+              <a href="logout.php" class="btn btn-outline" style="width: 100%; color: var(--danger); border-color: var(--danger); justify-content: center;">
                 <i class="bi bi-box-arrow-right me-2"></i> Log Out
               </a>
             </li>
           <?php else: ?>
             <li class="mobile-drawer-cta">
               <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
-                <a href="login.php" class="btn btn-outline" style="flex: 1; text-align: center;">Login</a>
-                <a href="register.php" class="btn btn-secondary" style="flex: 1; text-align: center;">Sign Up</a>
+                <a href="login.php" class="btn btn-outline" style="flex: 1; text-align: center; justify-content: center;">Login</a>
+                <a href="register.php" class="btn btn-secondary" style="flex: 1; text-align: center; justify-content: center;">Sign Up</a>
               </div>
             </li>
           <?php endif; ?>
 
           <li class="mobile-drawer-cta">
-            <a href="book-appointment.php" class="btn btn-primary" style="width: 100%;">
+            <a href="book-appointment.php" class="btn btn-primary" style="width: 100%; justify-content: center;">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
               Book Appointment
             </a>
@@ -151,7 +158,7 @@ require_once 'includes/auth.php';
             <a href="register.php" class="btn btn-secondary btn-sm">Sign Up</a>
           <?php endif; ?>
 
-          <a href="book-appointment.php" class="btn btn-primary open-booking-modal">
+          <a href="book-appointment.php" class="btn btn-primary">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
             Book Appointment
           </a>
@@ -190,7 +197,7 @@ require_once 'includes/auth.php';
           </p>
 
           <div class="hero-cta-group">
-            <a href="book-appointment.php" class="btn btn-primary open-booking-modal">
+            <a href="book-appointment.php" class="btn btn-primary">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
               Book an Appointment
             </a>
@@ -231,74 +238,6 @@ require_once 'includes/auth.php';
               loading="eager"
             >
           </div>
-
-          <!-- Floating Rating Badge -->
-          <div class="floating-badge floating-badge-top">
-            <div class="badge-icon-box gold">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-            </div>
-            <div class="badge-content">
-              <h4>4.9 / 5.0 Rating</h4>
-              <p>1,200+ Verified Patient Reviews</p>
-            </div>
-          </div>
-
-          <!-- Floating Certification Badge -->
-          <div class="floating-badge floating-badge-bottom">
-            <div class="badge-icon-box green">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-            </div>
-            <div class="badge-content">
-              <h4>Board-Certified Dentists</h4>
-              <p>Strict Sterilization &amp; Safe Protocols</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Quick Appointment Bar -->
-      <div class="quick-action-strip">
-        <div class="quick-bar-grid">
-          <div class="quick-field">
-            <label class="quick-label" for="quickBranch">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-              SELECT CLINIC BRANCH
-            </label>
-            <select id="quickBranch" class="quick-select">
-              <option value="1">Denthub Caloocan Branch (Sangandaan)</option>
-              <option value="2">Denthub Tondo Branch (Manila)</option>
-            </select>
-          </div>
-
-          <div class="quick-field">
-            <label class="quick-label" for="quickService">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
-              PREFERRED TREATMENT
-            </label>
-            <select id="quickService" class="quick-select">
-              <option value="General Dentistry">General Dentistry &amp; Consultation</option>
-              <option value="Orthodontics/Braces">Orthodontics / Braces</option>
-              <option value="Dental Cleaning & Checkup">Dental Cleaning &amp; Checkup</option>
-              <option value="Tooth Extraction and filling">Tooth Extraction and filling</option>
-              <option value="Root Canal Treatment">Root Canal Treatment</option>
-              <option value="Dentures">Dentures</option>
-              <option value="Teeth Whitening">Teeth Whitening</option>
-              <option value="Cosmetic Dentistry">Cosmetic Dentistry</option>
-              <option value="Oral Surgery">Oral Surgery</option>
-            </select>
-          </div>
-
-          <div class="quick-field">
-            <label class="quick-label" for="quickDate">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-              TARGET DATE
-            </label>
-            <input type="date" id="quickDate" class="quick-input">
-          </div>
-
-          <button id="quickBookBtn" class="btn btn-primary" style="height: 48px;">
-            Book Now
-          </button>
         </div>
       </div>
     </div>
@@ -380,10 +319,6 @@ require_once 'includes/auth.php';
               </div>
             </div>
           </div>
-
-          <a href="book-appointment.php" class="btn btn-primary open-booking-modal">
-            Schedule a Consultation
-          </a>
         </div>
       </div>
     </div>
@@ -448,7 +383,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=General%20Dentistry" class="btn btn-outline service-btn open-booking-modal" data-service="General Dentistry">
+              <a href="book-appointment.php?service=General%20Dentistry" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -486,7 +421,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=Orthodontics/Braces" class="btn btn-outline service-btn open-booking-modal" data-service="Orthodontics/Braces">
+              <a href="book-appointment.php?service=Orthodontics%2FBraces" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -524,7 +459,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=Dental%20Cleaning%20%26%20Checkup" class="btn btn-outline service-btn open-booking-modal" data-service="Dental Cleaning & Checkup">
+              <a href="book-appointment.php?service=Dental%20Cleaning%20%26%20Checkup" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -563,7 +498,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=Tooth%20Extraction%20and%20filling" class="btn btn-outline service-btn open-booking-modal" data-service="Tooth Extraction and filling">
+              <a href="book-appointment.php?service=Tooth%20Extraction%20and%20filling" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -601,7 +536,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=Root%20Canal%20Treatment" class="btn btn-outline service-btn open-booking-modal" data-service="Root Canal Treatment">
+              <a href="book-appointment.php?service=Root%20Canal%20Treatment" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -640,7 +575,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=Dentures" class="btn btn-outline service-btn open-booking-modal" data-service="Dentures">
+              <a href="book-appointment.php?service=Dentures" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -678,7 +613,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=Teeth%20Whitening" class="btn btn-outline service-btn open-booking-modal" data-service="Teeth Whitening">
+              <a href="book-appointment.php?service=Teeth%20Whitening" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -717,7 +652,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=Cosmetic%20Dentistry" class="btn btn-outline service-btn open-booking-modal" data-service="Cosmetic Dentistry">
+              <a href="book-appointment.php?service=Cosmetic%20Dentistry" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -756,7 +691,7 @@ require_once 'includes/auth.php';
               </div>
             </div>
             <div class="service-card-footer">
-              <a href="book-appointment.php?service=Oral%20Surgery" class="btn btn-outline service-btn open-booking-modal" data-service="Oral Surgery">
+              <a href="book-appointment.php?service=Oral%20Surgery" class="btn btn-outline service-btn">
                 Book This Service
               </a>
             </div>
@@ -908,16 +843,6 @@ require_once 'includes/auth.php';
                 <p><a href="mailto:denthubcenter.sdc1@gmail.com">denthubcenter.sdc1@gmail.com</a></p>
               </div>
             </div>
-
-            <div class="branch-actions">
-              <a href="tel:09166070999" class="btn btn-secondary btn-sm">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-                Call Branch
-              </a>
-              <a href="book-appointment.php?branch_id=1" class="btn btn-primary btn-sm open-booking-modal" data-branch="1">
-                Book Caloocan
-              </a>
-            </div>
           </div>
         </div>
 
@@ -958,16 +883,6 @@ require_once 'includes/auth.php';
                 <h5>Email Address</h5>
                 <p><a href="mailto:denthubcenter.sdc@gmail.com">denthubcenter.sdc@gmail.com</a></p>
               </div>
-            </div>
-
-            <div class="branch-actions">
-              <a href="tel:09166000086" class="btn btn-secondary btn-sm">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-                Call Branch
-              </a>
-              <a href="book-appointment.php?branch_id=2" class="btn btn-primary btn-sm open-booking-modal" data-branch="2">
-                Book Tondo
-              </a>
             </div>
           </div>
         </div>
@@ -1181,7 +1096,7 @@ require_once 'includes/auth.php';
           Book your consultation today with Denthub's caring dentists. Enjoy modern, gentle dental care at affordable rates in Caloocan and Tondo.
         </p>
         <div class="cta-banner-buttons">
-          <a href="book-appointment.php" class="btn btn-primary open-booking-modal" style="background: #ffffff; color: var(--secondary);">
+          <a href="book-appointment.php" class="btn btn-primary" style="background: #ffffff; color: var(--secondary);">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
             Book Your Appointment Now
           </a>
@@ -1225,7 +1140,7 @@ require_once 'includes/auth.php';
 
         <!-- Col 2: Navigation -->
         <div class="footer-col">
-          <h4 class="footer-heading">Navigation</h4>
+          <h4 class="footer-heading" style="color: #ffffff !important;">Navigation</h4>
           <ul class="footer-links">
             <li><a href="#home">Home</a></li>
             <li><a href="#about">About Denthub</a></li>
@@ -1240,10 +1155,10 @@ require_once 'includes/auth.php';
 
         <!-- Col 3: Key Treatments -->
         <div class="footer-col">
-          <h4 class="footer-heading">Key Treatments</h4>
+          <h4 class="footer-heading" style="color: #ffffff !important;">Key Treatments</h4>
           <ul class="footer-links">
             <li><a href="book-appointment.php?service=General%20Dentistry">General Dentistry</a></li>
-            <li><a href="book-appointment.php?service=Orthodontics/Braces">Orthodontics / Braces</a></li>
+            <li><a href="book-appointment.php?service=Orthodontics%2FBraces">Orthodontics / Braces</a></li>
             <li><a href="book-appointment.php?service=Dental%20Cleaning%20%26%20Checkup">Dental Cleaning &amp; Scaling</a></li>
             <li><a href="book-appointment.php?service=Tooth%20Extraction%20and%20filling">Tooth Restoration &amp; Filling</a></li>
             <li><a href="book-appointment.php?service=Root%20Canal%20Treatment">Root Canal Treatment</a></li>
@@ -1255,20 +1170,20 @@ require_once 'includes/auth.php';
 
         <!-- Col 4: Branch Contacts -->
         <div class="footer-col">
-          <h4 class="footer-heading">Branch Contacts</h4>
+          <h4 class="footer-heading" style="color: #ffffff !important;">Branch Contacts</h4>
 
           <div class="footer-branch-item">
-            <h5>Caloocan Branch</h5>
-            <p>Block 5 Lot 3&amp;4, Sabalo St, Sangandaan, Caloocan, 1400</p>
+            <h5 style="color: #ffffff !important;">Caloocan Branch</h5>
+            <p style="color: #e2e8f0 !important;">Block 5 Lot 3&amp;4, Sabalo St, Sangandaan, Caloocan, 1400</p>
             <p><a href="tel:09166070999" style="color: #38bdf8;">0916 607 0999</a></p>
-            <p><a href="mailto:denthubcenter.sdc1@gmail.com">denthubcenter.sdc1@gmail.com</a></p>
+            <p><a href="mailto:denthubcenter.sdc1@gmail.com" style="color: #38bdf8;">denthubcenter.sdc1@gmail.com</a></p>
           </div>
 
           <div class="footer-branch-item" style="margin-top: 1.25rem;">
-            <h5>Tondo Branch</h5>
-            <p>1876 Velasquez St, Brgy 92 Zone 8, Tondo, Manila, 1013</p>
+            <h5 style="color: #ffffff !important;">Tondo Branch</h5>
+            <p style="color: #e2e8f0 !important;">1876 Velasquez St, Brgy 92 Zone 8, Tondo, Manila, 1013</p>
             <p><a href="tel:09166000086" style="color: #38bdf8;">0916 600 0086</a></p>
-            <p><a href="mailto:denthubcenter.sdc@gmail.com">denthubcenter.sdc@gmail.com</a></p>
+            <p><a href="mailto:denthubcenter.sdc@gmail.com" style="color: #38bdf8;">denthubcenter.sdc@gmail.com</a></p>
           </div>
         </div>
       </div>
@@ -1281,84 +1196,6 @@ require_once 'includes/auth.php';
       </div>
     </div>
   </footer>
-
-  <!-- =========================================================================
-       BOOKING MODAL (QUICK ACTION)
-       ========================================================================= -->
-  <div class="modal-backdrop" id="bookingModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3 id="modalTitle">Book Your Dental Appointment</h3>
-        <button type="button" class="close-modal close-modal-trigger" aria-label="Close booking modal">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-        </button>
-      </div>
-
-      <form id="appointmentForm" action="book-appointment.php" method="GET">
-        <div class="modal-body">
-          <p class="modal-intro">
-            Reserve your preferred schedule below or continue to our comprehensive live scheduler.
-          </p>
-
-          <div class="form-grid">
-            <!-- Clinic Branch -->
-            <div class="form-group full-width">
-              <label class="form-label" for="modalBranch">Preferred Clinic Branch *</label>
-              <select id="modalBranch" name="branch_id" class="form-select" required>
-                <option value="1">Denthub Caloocan Branch (Sangandaan)</option>
-                <option value="2">Denthub Tondo Branch (Manila)</option>
-              </select>
-            </div>
-
-            <!-- Treatment / Service -->
-            <div class="form-group full-width">
-              <label class="form-label" for="modalService">Dental Treatment / Service *</label>
-              <select id="modalService" name="service" class="form-select" required>
-                <option value="General Dentistry">General Dentistry &amp; Consultation</option>
-                <option value="Orthodontics/Braces">Orthodontics / Braces</option>
-                <option value="Dental Cleaning & Checkup">Dental Cleaning &amp; Oral Prophylaxis</option>
-                <option value="Tooth Extraction and filling">Tooth Extraction &amp; Filling</option>
-                <option value="Root Canal Treatment">Root Canal Treatment</option>
-                <option value="Dentures">Dentures (Full/Partial)</option>
-                <option value="Teeth Whitening">Teeth Whitening</option>
-                <option value="Cosmetic Dentistry">Cosmetic Dentistry (Bridges/Veneers)</option>
-                <option value="Oral Surgery">Oral Surgery (Wisdom Tooth Removal)</option>
-              </select>
-            </div>
-
-            <!-- Appointment Date -->
-            <div class="form-group full-width">
-              <label class="form-label" for="modalDate">Target Date</label>
-              <input type="date" id="modalDate" name="date" class="form-input">
-            </div>
-          </div>
-        </div>
-
-        <div class="modal-footer" style="display: flex; gap: 0.75rem; justify-content: flex-end;">
-          <button type="button" class="btn btn-secondary close-modal-trigger">Close</button>
-          <button type="submit" class="btn btn-primary">
-            Proceed to Appointment Scheduler
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- =========================================================================
-       FLOATING MOBILE BOTTOM ACTION BAR
-       ========================================================================= -->
-  <aside class="mobile-sticky-bar" aria-label="Quick Mobile Actions">
-    <div class="mobile-sticky-inner">
-      <a href="tel:09166070999" class="btn btn-secondary">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-        Call Us
-      </a>
-      <a href="book-appointment.php" class="btn btn-primary open-booking-modal">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-        Book Now
-      </a>
-    </div>
-  </aside>
 
   <!-- =========================================================================
        SCROLL TO TOP BUTTON
