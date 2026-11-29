@@ -93,11 +93,11 @@ require_once 'includes/auth.php';
           <?php if (isPatientLoggedIn()): ?>
             <?php 
               $patient = getCurrentPatient();
-              $patient_name = $patient ? htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']) : htmlspecialchars($_SESSION['patient_name'] ?? 'Patient');
+              $patient_first_name = $patient ? htmlspecialchars($patient['first_name']) : htmlspecialchars(explode(' ', trim($_SESSION['patient_name'] ?? 'Patient'))[0]);
             ?>
             <li class="mobile-drawer-cta">
               <a href="patient/dashboard.php" class="btn btn-secondary" style="width: 100%; margin-bottom: 0.5rem; justify-content: center;">
-                <i class="bi bi-grid me-2"></i> Dashboard (<?php echo $patient_name; ?>)
+                <i class="bi bi-grid me-2"></i> Dashboard (<?php echo $patient_first_name; ?>)
               </a>
               <a href="logout.php" class="btn btn-outline" style="width: 100%; color: var(--danger); border-color: var(--danger); justify-content: center;">
                 <i class="bi bi-box-arrow-right me-2"></i> Log Out
@@ -125,12 +125,12 @@ require_once 'includes/auth.php';
           <?php if (isPatientLoggedIn()): ?>
             <?php 
               $patient = getCurrentPatient();
-              $patient_name = $patient ? htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']) : htmlspecialchars($_SESSION['patient_name'] ?? 'User');
+              $patient_first_name = $patient ? htmlspecialchars($patient['first_name']) : htmlspecialchars(explode(' ', trim($_SESSION['patient_name'] ?? 'User'))[0]);
             ?>
             <div class="user-profile-menu">
               <button class="user-menu-trigger" id="userMenuBtn" aria-expanded="false" title="Patient Account Menu">
                 <span class="user-avatar-circle"><i class="bi bi-person-fill"></i></span>
-                <span class="user-name-label d-none d-md-inline"><?php echo $patient_name; ?></span>
+                <span class="user-name-label d-none d-md-inline"><?php echo $patient_first_name; ?></span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </button>
               <div class="user-dropdown-panel" id="userDropdownPanel">
