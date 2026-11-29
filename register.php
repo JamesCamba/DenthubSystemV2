@@ -1,11 +1,11 @@
-﻿<?php
+<?php
 /**
  * Denthub Dental Clinic - Patient Registration with Email Verification
  */
 require_once 'includes/config.php';
-require_once 'includes/auth.php';
-require_once 'includes/functions.php';
 require_once 'includes/database.php';
+require_once 'includes/functions.php';
+require_once 'includes/auth.php';
 require_once 'includes/mailer.php';
 
 // Simple rate limiting to prevent OTP/registration brute force
@@ -214,21 +214,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
     $accept_terms = isset($_POST['accept_terms']) ? (bool)$_POST['accept_terms'] : false;
 
     // Validation (collect field-specific errors)
-    if (empty($first_name)) {
-        $errors['first_name'] = 'First name is required.';
-    }
-    if (empty($last_name)) {
-        $errors['last_name'] = 'Last name is required.';
+    $nameFields = [
+        'first_name' => ['label' => 'First name', 'required' => true, 'value' => trim($_POST['first_name'] ?? '')],
+        'last_name' => ['label' => 'Last name', 'required' => true, 'value' => trim($_POST['last_name'] ?? '')],
+        'middle_name' => ['label' => 'Middle name', 'required' => false, 'value' => trim($_POST['middle_name'] ?? '')],
+        'suffix' => ['label' => 'Suffix', 'required' => false, 'value' => trim($_POST['suffix'] ?? '')],
+    ];
+    foreach ($nameFields as $field => $meta) {
+        $rawName = $meta['value'];
+        if ($rawName === '') {
+            if ($meta['required']) {
+                $errors[$field] = $meta['label'] . ' is required.';
+            }
+            continue;
+        }
+        if (mb_strlen($rawName) > 50 || preg_match('/\d/u', $rawName) || !preg_match("/^[\p{L}][\p{L}\s.'\-]*$/u", $rawName)) {
+            $errors[$field] = $meta['label'] . ' can only contain letters (no numbers) and must be 50 characters or fewer.';
+        }
     }
     if (empty($email)) {
         $errors['email'] = 'Email is required.';
     } elseif (!validateAllowedEmailDomain($email)) {
         $errors['email'] = 'Please use a valid Gmail or Yahoo email address.';
     }
-    if (empty($phone)) {
+    $phone_raw = preg_replace('/\D+/', '', trim($_POST['phone'] ?? ''));
+    $phone = $phone_raw;
+    if ($phone_raw === '') {
         $errors['phone'] = 'Phone number is required.';
-    } elseif (!validatePhone($phone)) {
-        $errors['phone'] = 'Invalid phone number.';
+    } elseif (!preg_match('/^09[0-9]{9}$/', $phone_raw)) {
+        $errors['phone'] = 'Phone number must be 11 digits and start with 09.';
+    }
+    $address_raw = trim($_POST['address'] ?? '');
+    if (mb_strlen($address_raw) > 200) {
+        $errors['address'] = 'Address must be 200 characters or fewer.';
     }
     if (empty($password)) {
         $errors['password'] = 'Password is required.';
@@ -487,11 +505,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
             <div class="auth-field-col" style="margin-bottom:1rem;">
               <label class="auth-label">First Name <span style="color:#ef4444;">*</span></label>
               <input type="text"
-                     class="auth-input"
+                     class="auth-input js-name-input"
                      name="first_name"
                      required
-                     pattern="[A-Za-zÃ€-Ã–Ã˜-Ã¶Ã¸-Ã¿\s\-]+"
-                     title="Letters only â€” no numbers"
+                     maxlength="50"
+                     autocomplete="given-name"
+                     title="Letters only, up to 50 characters"
                      value="<?php echo htmlspecialchars($_POST['first_name'] ?? ''); ?>">
               <?php if (!empty($errors['first_name'])): ?>
                 <span class="auth-field-error"><?php echo $errors['first_name']; ?></span>
@@ -500,11 +519,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
             <div class="auth-field-col" style="margin-bottom:1rem;">
               <label class="auth-label">Last Name <span style="color:#ef4444;">*</span></label>
               <input type="text"
-                     class="auth-input"
+                     class="auth-input js-name-input"
                      name="last_name"
                      required
-                     pattern="[A-Za-zÃ€-Ã–Ã˜-Ã¶Ã¸-Ã¿\s\-]+"
-                     title="Letters only â€” no numbers"
+                     maxlength="50"
+                     autocomplete="family-name"
+                     title="Letters only, up to 50 characters"
                      value="<?php echo htmlspecialchars($_POST['last_name'] ?? ''); ?>">
               <?php if (!empty($errors['last_name'])): ?>
                 <span class="auth-field-error"><?php echo $errors['last_name']; ?></span>
@@ -513,12 +533,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
             <div class="auth-field-col" style="margin-bottom:1rem;">
               <label class="auth-label">Suffix</label>
               <input type="text"
-                     class="auth-input"
+                     class="auth-input js-name-input"
                      name="suffix"
                      placeholder="Jr, Sr"
-                     pattern="[A-Za-z\s\.\-]*"
-                     title="Letters only â€” no numbers"
+                     maxlength="50"
+                     autocomplete="honorific-suffix"
+                     title="Letters only, up to 50 characters"
                      value="<?php echo htmlspecialchars($_POST['suffix'] ?? ''); ?>">
+              <?php if (!empty($errors['suffix'])): ?>
+                <span class="auth-field-error"><?php echo $errors['suffix']; ?></span>
+              <?php endif; ?>
             </div>
           </div>
 
@@ -526,11 +550,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
           <div style="margin-bottom:1rem;">
             <label class="auth-label">Middle Name</label>
             <input type="text"
-                   class="auth-input"
+                   class="auth-input js-name-input"
                    name="middle_name"
-                   pattern="[A-Za-zÃ€-Ã–Ã˜-Ã¶Ã¸-Ã¿\s\-]*"
-                   title="Letters only â€” no numbers"
+                   maxlength="50"
+                   autocomplete="additional-name"
+                   title="Letters only, up to 50 characters"
                    value="<?php echo htmlspecialchars($_POST['middle_name'] ?? ''); ?>">
+            <?php if (!empty($errors['middle_name'])): ?>
+              <span class="auth-field-error"><?php echo $errors['middle_name']; ?></span>
+            <?php endif; ?>
           </div>
 
           <!-- Email -->
@@ -598,8 +626,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
 
           <!-- Address -->
           <div style="margin-bottom:1rem;">
-            <label class="auth-label"><i class="bi bi-geo-alt"></i> Address</label>
-            <textarea class="auth-input auth-textarea" name="address"><?php echo htmlspecialchars($_POST['address'] ?? ''); ?></textarea>
+            <div class="auth-label-row">
+              <label class="auth-label"><i class="bi bi-geo-alt"></i> Address</label>
+              <span class="auth-char-count" id="addressCount">0/200</span>
+            </div>
+            <textarea class="auth-input auth-textarea" name="address" id="addressInput" maxlength="200"><?php echo htmlspecialchars($_POST['address'] ?? ''); ?></textarea>
+            <?php if (!empty($errors['address'])): ?>
+              <span class="auth-field-error"><?php echo $errors['address']; ?></span>
+            <?php endif; ?>
           </div>
 
           <!-- Password -->
@@ -735,13 +769,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
     }
   }
 
-  // Phone: numbers only
+  // Names: letters only, 50 characters. Phone: digits only, 11 max.
   document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.js-name-input').forEach(function(input) {
+      input.addEventListener('input', function() {
+        const cleaned = this.value.replace(/[0-9]/g, '').slice(0, 50);
+        if (cleaned !== this.value) this.value = cleaned;
+      });
+    });
+
     const phoneInput = document.querySelector('input[name="phone"]');
     if (phoneInput) {
       phoneInput.addEventListener('input', function() {
-        this.value = this.value.replace(/[^0-9]/g, '');
+        this.value = this.value.replace(/[^0-9]/g, '').slice(0, 11);
       });
+    }
+
+    const addressInput = document.getElementById('addressInput');
+    const addressCount = document.getElementById('addressCount');
+    if (addressInput && addressCount) {
+      const updateAddressCount = function() {
+        if (addressInput.value.length > 200) {
+          addressInput.value = addressInput.value.slice(0, 200);
+        }
+        addressCount.textContent = addressInput.value.length + '/200';
+      };
+      addressInput.addEventListener('input', updateAddressCount);
+      updateAddressCount();
     }
 
     // Birthdate validation

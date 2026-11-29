@@ -1,11 +1,11 @@
-﻿<?php
+<?php
 /**
  * Denthub Dental Clinic - Forgot Password with OTP
  */
 require_once 'includes/config.php';
-require_once 'includes/auth.php';
-require_once 'includes/functions.php';
 require_once 'includes/database.php';
+require_once 'includes/functions.php';
+require_once 'includes/auth.php';
 require_once 'includes/mailer.php';
 
 // Simple rate limiting for password reset attempts
