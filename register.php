@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * Denthub Dental Clinic - Patient Registration with Email Verification
  */
@@ -233,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
     if (empty($password)) {
         $errors['password'] = 'Password is required.';
     } elseif (!validatePasswordStrength($password)) {
-        $errors['password'] = 'Password must be 8–12 chars with at least 1 uppercase letter, 1 number, and 1 special character.';
+        $errors['password'] = 'Password must be 8â€“12 chars with at least 1 uppercase letter, 1 number, and 1 special character.';
     }
     if (empty($confirm_password)) {
         $errors['confirm_password'] = 'Please confirm your password.';
@@ -381,307 +381,385 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
     <?php echo denthubFaviconTags(); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Register - <?php echo APP_NAME; ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/register-modern.css">
 </head>
 <body>
-    <?php $nav_active = ''; require_once 'includes/nav-public.php'; ?>
-    <div class="container py-5">
-        <div class="row justify-content-center">
-            <div class="col-md-8 col-lg-6">
-                <div class="denthub-auth-wrap shadow">
-                    <div class="text-center mb-4">
-                        <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" style="max-height: 64px; width: auto;" onerror="this.style.display='none'">
-                        <h2 class="mt-3 text-primary fw-bold">Create Account</h2>
-                        <p class="text-muted">Register to book appointments online</p>
-                    </div>
-                    <div class="card shadow-sm border-0 bg-white">
-                    <div class="card-body p-5">
+<div class="auth-page">
 
-                        <?php if ($error): ?>
-                            <div class="alert alert-danger"><?php echo $error; ?></div>
-                        <?php endif; ?>
-                        <?php if ($success): ?>
-                            <div class="alert alert-success"><?php echo $success; ?></div>
-                        <?php endif; ?>
-
-                        <?php if ($step === 'verify'): ?>
-                            <div class="alert alert-info">
-                                <i class="bi bi-envelope-check"></i> A verification code has been sent to <strong><?php echo htmlspecialchars(maskEmail($_GET['email'] ?? '')); ?></strong>
-                            </div>
-                            <form method="POST" action="" id="verifyForm">
-                                <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
-                                <div class="mb-3">
-                                    <label class="form-label">Verification Code <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control text-center" name="verification_code" 
-                                           maxlength="6" pattern="[0-9]{6}" required autofocus
-                                           placeholder="000000" style="font-size: 24px; letter-spacing: 8px; font-family: monospace;">
-                                    <small class="text-muted">Enter the 6-digit code sent to your email</small>
-                                    <?php if (!empty($error)): ?>
-                                        <div class="text-danger small mt-1"><?php echo $error; ?></div>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="d-grid gap-2">
-                                    <button type="submit" class="btn btn-primary btn-lg">Verify Email</button>
-                                    <button type="submit" name="resend_code" class="btn btn-outline-secondary" onclick="event.preventDefault(); document.getElementById('resendForm').submit();">
-                                        <i class="bi bi-arrow-clockwise"></i> Resend Code
-                                    </button>
-                                </div>
-                            </form>
-                            <form method="POST" action="" id="resendForm" style="display:none;">
-                                <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
-                                <input type="hidden" name="resend_code" value="1">
-                            </form>
-                        <?php elseif ($step === 'complete'): ?>
-                            <div class="text-center">
-                                <i class="bi bi-check-circle text-success" style="font-size: 64px;"></i>
-                                <h3 class="mt-3 text-success">Registration Complete!</h3>
-                                <p class="text-muted">Your email has been verified. You can now login to your account.</p>
-                                <a href="login.php" class="btn btn-primary btn-lg">Go to Login</a>
-                            </div>
-                        <?php else: ?>
-                        <form method="POST" action="">
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <label class="form-label">First Name <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control" name="first_name" required value="<?php echo htmlspecialchars($_POST['first_name'] ?? ''); ?>">
-                                    <?php if (!empty($errors['first_name'])): ?>
-                                        <div class="text-danger small mt-1"><?php echo $errors['first_name']; ?></div>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="col-md-4 mb-3">
-                                    <label class="form-label">Last Name <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control" name="last_name" required value="<?php echo htmlspecialchars($_POST['last_name'] ?? ''); ?>">
-                                    <?php if (!empty($errors['last_name'])): ?>
-                                        <div class="text-danger small mt-1"><?php echo $errors['last_name']; ?></div>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="col-md-2 mb-3">
-                                    <label class="form-label">Suffix</label>
-                                    <input type="text" class="form-control" name="suffix" placeholder="Jr, Sr, II" value="<?php echo htmlspecialchars($_POST['suffix'] ?? ''); ?>">
-                                </div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Middle Name</label>
-                                <input type="text" class="form-control" name="middle_name" value="<?php echo htmlspecialchars($_POST['middle_name'] ?? ''); ?>">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Email <span class="text-danger">*</span></label>
-                                <input type="email" class="form-control" name="email" required value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
-                                <?php if (!empty($errors['email'])): ?>
-                                    <div class="text-danger small mt-1"><?php echo $errors['email']; ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Phone Number <span class="text-danger">*</span></label>
-                                <input type="tel" class="form-control" name="phone" required maxlength="11" pattern="09[0-9]{9}" placeholder="09XXXXXXXXX" value="<?php echo htmlspecialchars($_POST['phone'] ?? ''); ?>">
-                                <small class="text-muted">Philippines mobile: 11 digits (e.g. 09161234567)</small>
-                                <?php if (!empty($errors['phone'])): ?>
-                                    <div class="text-danger small mt-1"><?php echo $errors['phone']; ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <label class="form-label">Birthdate</label>
-                                    <?php
-                                        $today = new DateTime('today');
-                                        $maxDob = $today->modify('-18 years')->format('Y-m-d');
-                                        $minDob = (new DateTime('today'))->modify('-90 years')->format('Y-m-d');
-                                    ?>
-                                    <input type="date" class="form-control" name="birthdate" 
-                                           min="<?php echo $minDob; ?>" 
-                                           max="<?php echo $maxDob; ?>" 
-                                           value="<?php echo htmlspecialchars($_POST['birthdate'] ?? ''); ?>">
-                                    <?php if (!empty($errors['birthdate'])): ?>
-                                        <div class="text-danger small mt-1"><?php echo $errors['birthdate']; ?></div>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="col-md-6 mb-3">
-                                    <label class="form-label">Gender</label>
-                                    <select class="form-select" name="gender">
-                                        <option value="">Select...</option>
-                                        <option value="Male" <?php echo (($_POST['gender'] ?? '') === 'Male') ? 'selected' : ''; ?>>Male</option>
-                                        <option value="Female" <?php echo (($_POST['gender'] ?? '') === 'Female') ? 'selected' : ''; ?>>Female</option>
-                                        <option value="Other" <?php echo (($_POST['gender'] ?? '') === 'Other') ? 'selected' : ''; ?>>Other</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Address</label>
-                                <textarea class="form-control" name="address" rows="2"><?php echo $_POST['address'] ?? ''; ?></textarea>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Password <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <input type="password" class="form-control" name="password" id="password" required minlength="<?php echo PASSWORD_MIN_LENGTH; ?>" maxlength="12">
-                                    <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('password')">
-                                        <i class="bi bi-eye" id="password-icon"></i>
-                                    </button>
-                                </div>
-                                <small class="text-muted">8–12 characters, with at least 1 uppercase letter, 1 number, and 1 special character.</small>
-                                <?php if (!empty($errors['password'])): ?>
-                                    <div class="text-danger small mt-1"><?php echo $errors['password']; ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Confirm Password <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <input type="password" class="form-control" name="confirm_password" id="confirm_password" required>
-                                    <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('confirm_password')">
-                                        <i class="bi bi-eye" id="confirm_password-icon"></i>
-                                    </button>
-                                </div>
-                                <?php if (!empty($errors['confirm_password'])): ?>
-                                    <div class="text-danger small mt-1"><?php echo $errors['confirm_password']; ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <div class="mb-3">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="accept_terms" id="accept_terms" value="1" <?php echo !empty($_POST['accept_terms']) ? 'checked' : ''; ?> required>
-                                    <label class="form-check-label small" for="accept_terms">
-                                        I have read and agree to the
-                                        <button type="button" class="btn btn-link p-0 align-baseline" data-bs-toggle="modal" data-bs-target="#termsModal">
-                                            Terms &amp; Agreement
-                                        </button>
-                                        for using <?php echo APP_NAME; ?>.
-                                    </label>
-                                </div>
-                                <?php if (!empty($errors['accept_terms'])): ?>
-                                    <div class="text-danger small mt-1"><?php echo $errors['accept_terms']; ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <?php if (defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
-                            <div class="mb-3">
-                                <div class="g-recaptcha" data-sitekey="<?php echo htmlspecialchars(RECAPTCHA_SITE_KEY); ?>"></div>
-                                <?php if (!empty($errors['captcha'])): ?>
-                                    <div class="text-danger small mt-1"><?php echo $errors['captcha']; ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <?php endif; ?>
-                            <div class="d-grid">
-                                <button type="submit" class="btn btn-primary btn-lg">Register</button>
-                            </div>
-                        </form>
-                        <?php endif; ?>
-
-                        <div class="text-center mt-4">
-                            <p>Already have an account? <a href="login.php">Login here</a></p>
-                            <a href="index.php" class="text-muted">Back to Home</a>
-                        </div>
-                    </div>
-                </div>
-                </div>
-            </div>
+  <!-- LEFT: Image + branding -->
+  <div class="auth-left">
+    <svg class="auth-left-deco" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
+      <path d="M100 10 C60 10, 20 40, 20 80 C20 110, 35 130, 50 160 C65 190, 80 195, 100 180 C120 195, 135 190, 150 160 C165 130, 180 110, 180 80 C180 40, 140 10, 100 10 Z"/>
+    </svg>
+    <div class="auth-left-content">
+      <div class="auth-brand">
+        <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" onerror="this.style.display='none'">
+        <div>
+          <span class="auth-brand-text">Denthub</span>
+          <span class="auth-brand-sub">Dental Care Center</span>
         </div>
+      </div>
+      <h2 class="auth-left-tagline">Join Our <span>Patient Community.</span></h2>
+      <p class="auth-left-sub">
+        Create your free account and book appointments online anytime, from both our Caloocan and Tondo branches.
+      </p>
     </div>
+  </div>
 
-    <!-- Terms & Agreement Modal -->
-    <div class="modal fade" id="termsModal" tabindex="-1" aria-labelledby="termsModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="termsModalLabel">Terms &amp; Agreement</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="small text-muted mb-3">
-                        Please read these terms carefully. By creating an account and booking appointments, you agree to the conditions below.
-                    </p>
+  <!-- RIGHT: Register form -->
+  <div class="auth-right">
+    <div class="auth-card">
 
-                    <h6 class="fw-bold">1. Acceptable Use</h6>
-                    <p class="mb-3">
-                        You agree to use <?php echo APP_NAME; ?> only for legitimate dental appointment scheduling.
-                        Creating fake accounts or <strong>submitting spam, fake bookings, or abusive content</strong> is strictly prohibited.
-                        We reserve the right to review suspicious activity and take appropriate action, including account suspension.
-                    </p>
+      <div class="auth-card-logo">
+        <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" onerror="this.style.display='none'">
+        <h1 class="auth-card-title">Create Account</h1>
+        <p class="auth-card-subtitle">Register to book appointments online</p>
+      </div>
 
-                    <h6 class="fw-bold">2. Appointment Policies</h6>
-                    <p class="mb-3">
-                        When you book an appointment, you agree to our scheduling rules, including any
-                        <strong>cancellation windows and no-show policies</strong> set by the clinic.
-                        Repeated no-shows or late cancellations may limit your ability to book online and can affect future scheduling privileges.
-                    </p>
+      <div class="auth-divider"></div>
 
-                    <h6 class="fw-bold">3. Data Handling &amp; Privacy</h6>
-                    <p class="mb-3">
-                        We collect your personal information (such as name, contact details, and appointment history)
-                        <strong>only for clinic operations, appointment scheduling, and communication about your care</strong>.
-                        Your data is stored in secure systems with access limited to authorized clinic personnel.
-                        We do not sell your personal data, and we only share it when required for providing services or when required by law.
-                    </p>
-
-                    <h6 class="fw-bold">4. Medical &amp; Emergency Disclaimer</h6>
-                    <p class="mb-3">
-                        This system is intended <strong>only for scheduling and managing dental appointments</strong>.
-                        It does not provide medical diagnosis, treatment, or emergency services.
-                        For emergencies or urgent medical concerns, contact your local emergency services or visit the nearest emergency facility instead of using this system.
-                    </p>
-
-                    <h6 class="fw-bold">5. Account Suspension &amp; Termination</h6>
-                    <p class="mb-3">
-                        The clinic reserves the right to <strong>suspend or delete accounts</strong> that violate these terms,
-                        including but not limited to abusive behavior, fraudulent use, security violations, or attempts to disrupt system operations.
-                        Actions may also include blocking further access from associated devices or networks where necessary to protect the system.
-                    </p>
-
-                    <h6 class="fw-bold">6. Security, Logging &amp; IP Address</h6>
-                    <p class="mb-0">
-                        For security and fraud prevention, the system may record device and network details such as
-                        <strong>IP address, browser information, and login activity</strong>.
-                        These logs are visible only to authorized administrators and are used solely to
-                        <strong>detect suspicious activity or possible attacks</strong>, investigate incidents, and protect patient accounts.
-                    </p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
+      <?php if ($error): ?>
+        <div class="auth-alert auth-alert-danger">
+          <i class="bi bi-exclamation-circle me-1"></i><?php echo $error; ?>
         </div>
-    </div>
+      <?php endif; ?>
+      <?php if ($success): ?>
+        <div class="auth-alert auth-alert-success">
+          <i class="bi bi-check-circle me-1"></i><?php echo $success; ?>
+        </div>
+      <?php endif; ?>
 
-    <?php if (defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
-    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
-    <?php endif; ?>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        function togglePassword(fieldId) {
-            const field = document.getElementById(fieldId);
-            const icon = document.getElementById(fieldId + '-icon');
-            if (field.type === 'password') {
-                field.type = 'text';
-                icon.classList.remove('bi-eye');
-                icon.classList.add('bi-eye-slash');
-            } else {
-                field.type = 'password';
-                icon.classList.remove('bi-eye-slash');
-                icon.classList.add('bi-eye');
-            }
+      <?php if ($step === 'verify'): ?>
+        <!-- ========== VERIFY STEP ========== -->
+        <div class="auth-alert auth-alert-info">
+          <i class="bi bi-envelope-check me-1"></i>
+          A verification code has been sent to <strong><?php echo htmlspecialchars(maskEmail($_GET['email'] ?? '')); ?></strong>
+        </div>
+        <form method="POST" action="" id="verifyForm">
+          <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
+          <div style="margin-bottom:1.1rem;">
+            <label class="auth-label"><i class="bi bi-shield-lock"></i> Verification Code</label>
+            <input type="text"
+                   class="auth-input auth-otp-input"
+                   name="verification_code"
+                   maxlength="6"
+                   pattern="[0-9]{6}"
+                   required
+                   autofocus
+                   placeholder="000000">
+            <span class="auth-field-hint">Enter the 6-digit code sent to your email</span>
+            <?php if (!empty($error)): ?>
+              <span class="auth-field-error"><?php echo $error; ?></span>
+            <?php endif; ?>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:0.65rem;">
+            <button type="submit" class="auth-btn auth-btn-primary">
+              <i class="bi bi-check-circle"></i> Verify Email
+            </button>
+            <button type="button" class="auth-btn auth-btn-outline" onclick="document.getElementById('resendForm').submit();">
+              <i class="bi bi-arrow-clockwise"></i> Resend Code
+            </button>
+          </div>
+        </form>
+        <form method="POST" action="" id="resendForm" style="display:none;">
+          <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
+          <input type="hidden" name="resend_code" value="1">
+        </form>
+
+      <?php elseif ($step === 'complete'): ?>
+        <!-- ========== COMPLETE STEP ========== -->
+        <div style="text-align:center; padding:1.5rem 0;">
+          <i class="bi bi-check-circle-fill" style="font-size:3.5rem; color:#10b981;"></i>
+          <h3 style="color:#6ee7b7; margin-top:0.75rem; font-family:'Outfit',sans-serif;">Registration Complete!</h3>
+          <p style="color:#94a3b8; margin:0.5rem 0 1.5rem;">Your email has been verified. You can now login to your account.</p>
+          <a href="login.php" class="auth-btn auth-btn-primary" style="text-decoration:none; display:inline-flex;">
+            <i class="bi bi-box-arrow-in-right"></i> Go to Login
+          </a>
+        </div>
+
+      <?php else: ?>
+        <!-- ========== REGISTER STEP ========== -->
+        <form method="POST" action="">
+
+          <!-- First Name / Last Name / Suffix -->
+          <div class="auth-row-3" style="margin-bottom:0;">
+            <div class="auth-field-col" style="margin-bottom:1rem;">
+              <label class="auth-label">First Name <span style="color:#ef4444;">*</span></label>
+              <input type="text"
+                     class="auth-input"
+                     name="first_name"
+                     required
+                     pattern="[A-Za-zÃ€-Ã–Ã˜-Ã¶Ã¸-Ã¿\s\-]+"
+                     title="Letters only â€” no numbers"
+                     value="<?php echo htmlspecialchars($_POST['first_name'] ?? ''); ?>">
+              <?php if (!empty($errors['first_name'])): ?>
+                <span class="auth-field-error"><?php echo $errors['first_name']; ?></span>
+              <?php endif; ?>
+            </div>
+            <div class="auth-field-col" style="margin-bottom:1rem;">
+              <label class="auth-label">Last Name <span style="color:#ef4444;">*</span></label>
+              <input type="text"
+                     class="auth-input"
+                     name="last_name"
+                     required
+                     pattern="[A-Za-zÃ€-Ã–Ã˜-Ã¶Ã¸-Ã¿\s\-]+"
+                     title="Letters only â€” no numbers"
+                     value="<?php echo htmlspecialchars($_POST['last_name'] ?? ''); ?>">
+              <?php if (!empty($errors['last_name'])): ?>
+                <span class="auth-field-error"><?php echo $errors['last_name']; ?></span>
+              <?php endif; ?>
+            </div>
+            <div class="auth-field-col" style="margin-bottom:1rem;">
+              <label class="auth-label">Suffix</label>
+              <input type="text"
+                     class="auth-input"
+                     name="suffix"
+                     placeholder="Jr, Sr"
+                     pattern="[A-Za-z\s\.\-]*"
+                     title="Letters only â€” no numbers"
+                     value="<?php echo htmlspecialchars($_POST['suffix'] ?? ''); ?>">
+            </div>
+          </div>
+
+          <!-- Middle Name -->
+          <div style="margin-bottom:1rem;">
+            <label class="auth-label">Middle Name</label>
+            <input type="text"
+                   class="auth-input"
+                   name="middle_name"
+                   pattern="[A-Za-zÃ€-Ã–Ã˜-Ã¶Ã¸-Ã¿\s\-]*"
+                   title="Letters only â€” no numbers"
+                   value="<?php echo htmlspecialchars($_POST['middle_name'] ?? ''); ?>">
+          </div>
+
+          <!-- Email -->
+          <div style="margin-bottom:1rem;">
+            <label class="auth-label"><i class="bi bi-envelope"></i> Email <span style="color:#ef4444;">*</span></label>
+            <input type="email"
+                   class="auth-input"
+                   name="email"
+                   required
+                   placeholder="yourname@gmail.com"
+                   value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
+            <span class="auth-field-hint">Use a valid Gmail or Yahoo email address</span>
+            <?php if (!empty($errors['email'])): ?>
+              <span class="auth-field-error"><?php echo $errors['email']; ?></span>
+            <?php endif; ?>
+          </div>
+
+          <!-- Phone -->
+          <div style="margin-bottom:1rem;">
+            <label class="auth-label"><i class="bi bi-phone"></i> Phone Number <span style="color:#ef4444;">*</span></label>
+            <input type="tel"
+                   class="auth-input"
+                   name="phone"
+                   required
+                   maxlength="11"
+                   pattern="09[0-9]{9}"
+                   placeholder="09XXXXXXXXX"
+                   inputmode="numeric"
+                   value="<?php echo htmlspecialchars($_POST['phone'] ?? ''); ?>">
+            <span class="auth-field-hint">Philippines mobile number â€” 11 digits (e.g. 09161234567)</span>
+            <?php if (!empty($errors['phone'])): ?>
+              <span class="auth-field-error"><?php echo $errors['phone']; ?></span>
+            <?php endif; ?>
+          </div>
+
+          <!-- Birthdate / Gender -->
+          <div class="auth-row" style="margin-bottom:0;">
+            <div style="margin-bottom:1rem;">
+              <label class="auth-label"><i class="bi bi-calendar"></i> Birthdate</label>
+              <?php
+                $today  = new DateTime('today');
+                $maxDob = $today->modify('-18 years')->format('Y-m-d');
+                $minDob = (new DateTime('today'))->modify('-90 years')->format('Y-m-d');
+              ?>
+              <input type="date"
+                     class="auth-input"
+                     name="birthdate"
+                     min="<?php echo $minDob; ?>"
+                     max="<?php echo $maxDob; ?>"
+                     value="<?php echo htmlspecialchars($_POST['birthdate'] ?? ''); ?>">
+              <?php if (!empty($errors['birthdate'])): ?>
+                <span class="auth-field-error"><?php echo $errors['birthdate']; ?></span>
+              <?php endif; ?>
+            </div>
+            <div style="margin-bottom:1rem;">
+              <label class="auth-label"><i class="bi bi-person"></i> Gender</label>
+              <select class="auth-input auth-select" name="gender">
+                <option value="">Select...</option>
+                <option value="Male"   <?php echo (($_POST['gender'] ?? '') === 'Male')   ? 'selected' : ''; ?>>Male</option>
+                <option value="Female" <?php echo (($_POST['gender'] ?? '') === 'Female') ? 'selected' : ''; ?>>Female</option>
+                <option value="Other"  <?php echo (($_POST['gender'] ?? '') === 'Other')  ? 'selected' : ''; ?>>Other</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Address -->
+          <div style="margin-bottom:1rem;">
+            <label class="auth-label"><i class="bi bi-geo-alt"></i> Address</label>
+            <textarea class="auth-input auth-textarea" name="address"><?php echo htmlspecialchars($_POST['address'] ?? ''); ?></textarea>
+          </div>
+
+          <!-- Password -->
+          <div style="margin-bottom:1rem;">
+            <label class="auth-label"><i class="bi bi-lock"></i> Password <span style="color:#ef4444;">*</span></label>
+            <div class="auth-input-group">
+              <input type="password"
+                     class="auth-input"
+                     name="password"
+                     id="regPassword"
+                     required
+                     minlength="<?php echo PASSWORD_MIN_LENGTH; ?>"
+                     maxlength="12">
+              <button type="button" class="auth-eye-btn" onclick="toggleAuthPassword('regPassword','regPassIcon')">
+                <i class="bi bi-eye" id="regPassIcon"></i>
+              </button>
+            </div>
+            <span class="auth-field-hint">8â€“12 characters, at least 1 uppercase, 1 number &amp; 1 special character</span>
+            <?php if (!empty($errors['password'])): ?>
+              <span class="auth-field-error"><?php echo $errors['password']; ?></span>
+            <?php endif; ?>
+          </div>
+
+          <!-- Confirm Password -->
+          <div style="margin-bottom:1rem;">
+            <label class="auth-label"><i class="bi bi-lock-fill"></i> Confirm Password <span style="color:#ef4444;">*</span></label>
+            <div class="auth-input-group">
+              <input type="password"
+                     class="auth-input"
+                     name="confirm_password"
+                     id="regConfirmPassword"
+                     required>
+              <button type="button" class="auth-eye-btn" onclick="toggleAuthPassword('regConfirmPassword','regConfirmIcon')">
+                <i class="bi bi-eye" id="regConfirmIcon"></i>
+              </button>
+            </div>
+            <?php if (!empty($errors['confirm_password'])): ?>
+              <span class="auth-field-error"><?php echo $errors['confirm_password']; ?></span>
+            <?php endif; ?>
+          </div>
+
+          <!-- Terms & Agreement -->
+          <div style="margin-bottom:1rem;">
+            <div class="auth-check-wrap">
+              <input class="auth-check-input" type="checkbox" name="accept_terms" id="accept_terms" value="1"
+                     <?php echo !empty($_POST['accept_terms']) ? 'checked' : ''; ?> required>
+              <label class="auth-check-label" for="accept_terms">
+                I have read and agree to the
+                <button type="button" class="auth-link" onclick="document.getElementById('termsModal').style.display='flex'">
+                  Terms &amp; Agreement
+                </button>
+                for using <?php echo APP_NAME; ?>.
+              </label>
+            </div>
+            <?php if (!empty($errors['accept_terms'])): ?>
+              <span class="auth-field-error"><?php echo $errors['accept_terms']; ?></span>
+            <?php endif; ?>
+          </div>
+
+          <!-- reCAPTCHA -->
+          <?php if (defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
+          <div style="margin-bottom:1rem; overflow:hidden;">
+            <div class="g-recaptcha auth-recaptcha" data-sitekey="<?php echo htmlspecialchars(RECAPTCHA_SITE_KEY); ?>"></div>
+            <?php if (!empty($errors['captcha'])): ?>
+              <span class="auth-field-error"><?php echo $errors['captcha']; ?></span>
+            <?php endif; ?>
+          </div>
+          <?php endif; ?>
+
+          <button type="submit" class="auth-btn auth-btn-primary">
+            <i class="bi bi-person-check"></i> Register
+          </button>
+
+        </form>
+        <?php endif; ?>
+
+      <div class="auth-footer">
+        <p style="margin-bottom:0.3rem;">
+          Already have an account? <a href="login.php">Login here</a>
+        </p>
+        <a href="index.php" class="auth-footer-sep" style="color:#64748b; font-size:0.82rem;">&#8592; Back to Home</a>
+      </div>
+
+    </div><!-- /auth-card -->
+  </div><!-- /auth-right -->
+</div><!-- /auth-page -->
+
+<!-- Terms & Agreement Modal (dark) -->
+<div id="termsModal" style="display:none; position:fixed; inset:0; z-index:9999; align-items:center; justify-content:center; background:rgba(0,0,0,0.75);">
+  <div style="background:#0b1a30; border:1px solid rgba(56,189,248,0.25); border-radius:14px; max-width:600px; width:92%; max-height:80vh; display:flex; flex-direction:column; overflow:hidden;">
+    <div style="padding:1.25rem 1.5rem; border-bottom:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
+      <h5 style="color:#fff; margin:0; font-family:'Outfit',sans-serif;">Terms &amp; Agreement</h5>
+      <button onclick="document.getElementById('termsModal').style.display='none'"
+              style="background:none; border:none; color:#94a3b8; font-size:1.25rem; cursor:pointer; line-height:1;">&#x2715;</button>
+    </div>
+    <div style="padding:1.5rem; overflow-y:auto; color:#94a3b8; font-size:0.875rem; line-height:1.7;">
+      <p class="small text-muted mb-3">Please read these terms carefully. By creating an account and booking appointments, you agree to the conditions below.</p>
+      <h6 style="color:#e2e8f0; font-weight:700; margin-bottom:0.4rem;">1. Acceptable Use</h6>
+      <p style="margin-bottom:1rem;">You agree to use <?php echo APP_NAME; ?> only for legitimate dental appointment scheduling. Creating fake accounts or submitting spam, fake bookings, or abusive content is strictly prohibited. We reserve the right to review suspicious activity and take appropriate action, including account suspension.</p>
+      <h6 style="color:#e2e8f0; font-weight:700; margin-bottom:0.4rem;">2. Appointment Policies</h6>
+      <p style="margin-bottom:1rem;">When you book an appointment, you agree to our scheduling rules, including any cancellation windows and no-show policies set by the clinic. Repeated no-shows or late cancellations may limit your ability to book online and can affect future scheduling privileges.</p>
+      <h6 style="color:#e2e8f0; font-weight:700; margin-bottom:0.4rem;">3. Data Handling &amp; Privacy</h6>
+      <p style="margin-bottom:1rem;">We collect your personal information only for clinic operations, appointment scheduling, and communication about your care. Your data is stored in secure systems with access limited to authorized clinic personnel. We do not sell your personal data.</p>
+      <h6 style="color:#e2e8f0; font-weight:700; margin-bottom:0.4rem;">4. Medical &amp; Emergency Disclaimer</h6>
+      <p style="margin-bottom:1rem;">This system is intended only for scheduling and managing dental appointments. It does not provide medical diagnosis, treatment, or emergency services. For emergencies, contact your local emergency services.</p>
+      <h6 style="color:#e2e8f0; font-weight:700; margin-bottom:0.4rem;">5. Account Suspension &amp; Termination</h6>
+      <p style="margin-bottom:1rem;">The clinic reserves the right to suspend or delete accounts that violate these terms, including abusive behavior, fraudulent use, security violations, or attempts to disrupt system operations.</p>
+      <h6 style="color:#e2e8f0; font-weight:700; margin-bottom:0.4rem;">6. Security, Logging &amp; IP Address</h6>
+      <p style="margin-bottom:0;">For security and fraud prevention, the system may record device and network details such as IP address, browser information, and login activity. These logs are visible only to authorized administrators.</p>
+    </div>
+    <div style="padding:1rem 1.5rem; border-top:1px solid rgba(56,189,248,0.2); text-align:right;">
+      <button onclick="document.getElementById('termsModal').style.display='none'"
+              style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.3); color:#7dd3fc; border-radius:8px; padding:0.5rem 1.25rem; cursor:pointer; font-size:0.875rem;">
+        Close
+      </button>
+    </div>
+  </div>
+</div>
+
+<?php if (defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
+<?php endif; ?>
+<script>
+  function toggleAuthPassword(fieldId, iconId) {
+    const field = document.getElementById(fieldId);
+    const icon  = document.getElementById(iconId);
+    if (field.type === 'password') {
+      field.type = 'text';
+      icon.classList.replace('bi-eye','bi-eye-slash');
+    } else {
+      field.type = 'password';
+      icon.classList.replace('bi-eye-slash','bi-eye');
+    }
+  }
+
+  // Phone: numbers only
+  document.addEventListener('DOMContentLoaded', function() {
+    const phoneInput = document.querySelector('input[name="phone"]');
+    if (phoneInput) {
+      phoneInput.addEventListener('input', function() {
+        this.value = this.value.replace(/[^0-9]/g, '');
+      });
+    }
+
+    // Birthdate validation
+    const birthdateInput = document.querySelector('input[name="birthdate"]');
+    if (birthdateInput) {
+      birthdateInput.addEventListener('input', function() {
+        const selectedDate = new Date(this.value);
+        const currentYear  = new Date().getFullYear();
+        if (selectedDate.getFullYear() > currentYear) {
+          this.setCustomValidity('Birthdate year cannot exceed current year');
+        } else if (selectedDate > new Date()) {
+          this.setCustomValidity('Birthdate cannot be in the future');
+        } else {
+          this.setCustomValidity('');
         }
-        
-        // Prevent date input from accepting future dates or invalid years
-        document.addEventListener('DOMContentLoaded', function() {
-            const birthdateInput = document.querySelector('input[name="birthdate"]');
-            if (birthdateInput) {
-                const currentYear = new Date().getFullYear();
-                const maxDate = new Date().toISOString().split('T')[0];
-                birthdateInput.setAttribute('max', maxDate);
-                
-                birthdateInput.addEventListener('input', function() {
-                    const selectedDate = new Date(this.value);
-                    const selectedYear = selectedDate.getFullYear();
-                    
-                    if (selectedYear > currentYear) {
-                        this.setCustomValidity('Birthdate year cannot exceed current year');
-                    } else if (selectedDate > new Date()) {
-                        this.setCustomValidity('Birthdate cannot be in the future');
-                    } else {
-                        this.setCustomValidity('');
-                    }
-                });
-            }
-        });
-    </script>
+      });
+    }
+  });
+</script>
 </body>
 </html>
-

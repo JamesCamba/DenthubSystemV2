@@ -1,0 +1,111 @@
+/* ==========================================================================
+   DENTHUB – REGISTER PAGE (inherits login theme + register extras)
+   ========================================================================== */
+@import url('./login-modern.css');
+
+/* Register right panel needs more room for the long form */
+.auth-right {
+  flex: 0 0 500px;
+  min-width: 380px;
+}
+
+.auth-card { max-width: 440px; }
+
+/* Row utility inside register form */
+.auth-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1rem;
+}
+
+.auth-row-3 {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1fr;
+  gap: 0 0.75rem;
+}
+
+/* Checkbox */
+.auth-check-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.auth-check-wrap input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--primary-light);
+  cursor: pointer;
+}
+
+.auth-check-label {
+  font-size: 0.82rem;
+  color: var(--text-muted-d);
+  line-height: 1.4;
+}
+
+.auth-check-label .auth-link {
+  color: var(--primary-light);
+  text-decoration: none;
+  font-weight: 600;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: inherit;
+  vertical-align: baseline;
+}
+
+.auth-check-label .auth-link:hover { opacity: 0.75; }
+
+/* reCAPTCHA wrapper */
+.auth-recaptcha {
+  transform-origin: left top;
+}
+
+/* Select styling */
+.auth-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  padding-right: 2.5rem !important;
+}
+
+.auth-select option {
+  background: #071628;
+  color: #e2e8f0;
+}
+
+/* Textarea */
+.auth-textarea {
+  resize: vertical;
+  min-height: 70px;
+}
+
+/* Modal (terms) override for dark theme */
+.modal-content {
+  background: #0b1a30 !important;
+  border: 1px solid var(--dark-border) !important;
+  color: var(--text-white) !important;
+}
+.modal-header { border-bottom: 1px solid var(--dark-border) !important; }
+.modal-footer { border-top: 1px solid var(--dark-border) !important; }
+.modal-title { color: #fff !important; }
+.btn-close { filter: invert(1) !important; }
+
+@media (max-width: 900px) {
+  .auth-right { flex: 1; min-width: 0; }
+  .auth-card { max-width: 100%; }
+  .auth-row-3 { grid-template-columns: 1fr 1fr; }
+  .auth-row-3 .auth-field-col:last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 480px) {
+  .auth-row, .auth-row-3 { grid-template-columns: 1fr; }
+  .auth-row-3 .auth-field-col:last-child { grid-column: auto; }
+}

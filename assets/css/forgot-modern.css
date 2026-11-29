@@ -1,0 +1,7 @@
+/* ==========================================================================
+   DENTHUB – FORGOT PASSWORD PAGE (inherits login theme)
+   ========================================================================== */
+@import url('./login-modern.css');
+
+/* Wider card for OTP / reset steps */
+.auth-card { max-width: 380px; }

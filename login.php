@@ -113,6 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 } else {
     $show_captcha = loginNeedsCaptcha($login_identifier, $attempt_type);
 }
+
+// ---- LOGIN PAGE HTML ----
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -121,91 +123,141 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php echo denthubFaviconTags(); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - <?php echo APP_NAME; ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="assets/css/style.css?v=<?php echo time(); ?>">
+    <link rel="stylesheet" href="assets/css/login-modern.css">
 </head>
-<body style="background-color: var(--denthub-bg);">
-    <?php $nav_active = ''; require_once 'includes/nav-public.php'; ?>
-    <div class="container py-5">
-        <div class="row justify-content-center">
-            <div class="col-md-5">
-                <div class="card denthub-auth-card shadow">
-                    <div class="card-header denthub-auth-card-header">
-                        <div class="text-center">
-                            <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" style="max-height: 64px; width: auto;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                            <i class="bi bi-tooth d-block" style="font-size: 48px; display: none;"></i>
-                            <h2 class="mt-2 mb-0">Login</h2>
-                            <p class="mb-0 small opacity-90">Login to access your account</p>
-                        </div>
-                    </div>
-                    <div class="card-body p-5">
+<body>
+<div class="auth-page">
 
-                        <?php if ($error): ?>
-                            <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
-                        <?php endif; ?>
-                        <?php if (!empty($show_captcha) && defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
-                            <div class="alert alert-info small mb-3">
-                                Please complete the verification below to continue.
-                            </div>
-                        <?php endif; ?>
+  <!-- LEFT: Image + branding -->
+  <div class="auth-left">
+    <!-- Tooth watermark -->
+    <svg class="auth-left-deco" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
+      <path d="M100 10 C60 10, 20 40, 20 80 C20 110, 35 130, 50 160 C65 190, 80 195, 100 180 C120 195, 135 190, 150 160 C165 130, 180 110, 180 80 C180 40, 140 10, 100 10 Z"/>
+    </svg>
 
-                        <form method="POST" action="" id="loginForm">
-                            <div class="mb-3">
-                                <label class="form-label">Email or Username</label>
-                                <input type="text" class="form-control" name="email" required autofocus placeholder="Email or username">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Password</label>
-                                <div class="input-group">
-                                    <input type="password" class="form-control" name="password" id="password" required>
-                                    <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('password')">
-                                        <i class="bi bi-eye" id="password-icon"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="mb-3 text-end">
-                                <a href="forgot-password.php" class="text-muted small">Forgot Password?</a>
-                            </div>
-                            <?php if (!empty($show_captcha) && defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
-                                <div class="mb-3">
-                                    <div class="g-recaptcha" data-sitekey="<?php echo htmlspecialchars(RECAPTCHA_SITE_KEY); ?>"></div>
-                                </div>
-                            <?php endif; ?>
-                            <div class="d-grid">
-                                <button type="submit" class="btn btn-primary btn-lg">Login</button>
-                            </div>
-                        </form>
-
-                        <div class="text-center mt-4">
-                            <p class="mb-1">Don't have an account? <a href="register.php">Register here</a></p>
-                            <a href="index.php" class="text-primary">Back to Home</a>
-                        </div>
-                    </div>
-                </div>
-            </div>
+    <div class="auth-left-content">
+      <!-- Brand -->
+      <div class="auth-brand">
+        <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" onerror="this.style.display='none'">
+        <div>
+          <span class="auth-brand-text">Denthub</span>
+          <span class="auth-brand-sub">Dental Care Center</span>
         </div>
-    </div>
+      </div>
 
-    <?php if (defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
-    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
-    <?php endif; ?>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        function togglePassword(fieldId) {
-            const field = document.getElementById(fieldId);
-            const icon = document.getElementById(fieldId + '-icon');
-            if (field.type === 'password') {
-                field.type = 'text';
-                icon.classList.remove('bi-eye');
-                icon.classList.add('bi-eye-slash');
-            } else {
-                field.type = 'password';
-                icon.classList.remove('bi-eye-slash');
-                icon.classList.add('bi-eye');
-            }
-        }
-    </script>
+      <h2 class="auth-left-tagline">Your Smile is Our <span>Priority.</span></h2>
+      <p class="auth-left-sub">
+        Modern, painless dental care with patient-centered service.<br>
+        Serving Metro Manila across two branches.
+      </p>
+    </div>
+  </div>
+
+  <!-- RIGHT: Login form -->
+  <div class="auth-right">
+    <div class="auth-card">
+
+      <!-- Logo / heading -->
+      <div class="auth-card-logo">
+        <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" onerror="this.style.display='none'">
+        <h1 class="auth-card-title">Login</h1>
+        <p class="auth-card-subtitle">Login to access your account</p>
+      </div>
+
+      <div class="auth-divider"></div>
+
+      <?php if ($error): ?>
+        <div class="auth-alert auth-alert-danger">
+          <i class="bi bi-exclamation-circle me-1"></i><?php echo htmlspecialchars($error); ?>
+        </div>
+      <?php endif; ?>
+
+      <?php if (!empty($show_captcha) && defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
+        <div class="auth-alert auth-alert-info">
+          <i class="bi bi-shield-check me-1"></i>Please complete the verification below to continue.
+        </div>
+      <?php endif; ?>
+
+      <form method="POST" action="" id="loginForm">
+
+        <!-- Email / Username -->
+        <div style="margin-bottom:1.1rem;">
+          <label class="auth-label">
+            <i class="bi bi-envelope"></i> Email or Username
+          </label>
+          <input type="text"
+                 class="auth-input"
+                 name="email"
+                 required
+                 autofocus
+                 placeholder="Enter email or username"
+                 value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
+        </div>
+
+        <!-- Password -->
+        <div style="margin-bottom:0.5rem;">
+          <label class="auth-label">
+            <i class="bi bi-lock"></i> Password
+          </label>
+          <div class="auth-input-group">
+            <input type="password"
+                   class="auth-input"
+                   name="password"
+                   id="loginPassword"
+                   required
+                   placeholder="Enter password">
+            <button type="button" class="auth-eye-btn" onclick="toggleAuthPassword('loginPassword','loginPassIcon')">
+              <i class="bi bi-eye" id="loginPassIcon"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Forgot -->
+        <div style="text-align:right; margin-bottom:1.25rem;">
+          <a href="forgot-password.php" class="auth-forgot">Forgot Password?</a>
+        </div>
+
+        <?php if (!empty($show_captcha) && defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
+          <div style="margin-bottom:1.1rem;">
+            <div class="g-recaptcha" data-sitekey="<?php echo htmlspecialchars(RECAPTCHA_SITE_KEY); ?>"></div>
+          </div>
+        <?php endif; ?>
+
+        <button type="submit" class="auth-btn auth-btn-primary">
+          <i class="bi bi-box-arrow-in-right"></i> Login
+        </button>
+
+      </form>
+
+      <div class="auth-footer">
+        <p style="margin-bottom:0.3rem;">
+          Don't have an account? <a href="register.php">Register here</a>
+        </p>
+        <a href="index.php" class="auth-footer-sep" style="color:#64748b; font-size:0.82rem;">&#8592; Back to Home</a>
+      </div>
+
+    </div><!-- /auth-card -->
+  </div><!-- /auth-right -->
+
+</div><!-- /auth-page -->
+
+<?php if (defined('RECAPTCHA_SITE_KEY') && RECAPTCHA_SITE_KEY !== ''): ?>
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
+<?php endif; ?>
+<script>
+  function toggleAuthPassword(fieldId, iconId) {
+    const field = document.getElementById(fieldId);
+    const icon  = document.getElementById(iconId);
+    if (field.type === 'password') {
+      field.type = 'text';
+      icon.classList.replace('bi-eye','bi-eye-slash');
+    } else {
+      field.type = 'password';
+      icon.classList.replace('bi-eye-slash','bi-eye');
+    }
+  }
+</script>
 </body>
 </html>
 

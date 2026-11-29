@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * Denthub Dental Clinic - Forgot Password with OTP
  */
@@ -269,6 +269,8 @@ if ($step === 'reset' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 ?>
+
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -276,138 +278,190 @@ if ($step === 'reset' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php echo denthubFaviconTags(); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Forgot Password - <?php echo APP_NAME; ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/forgot-modern.css">
 </head>
 <body>
-    <?php $nav_active = ''; require_once 'includes/nav-public.php'; ?>
-    <div class="container py-5">
-        <div class="row justify-content-center">
-            <div class="col-md-8 col-lg-6">
-                <div class="card shadow">
-                    <div class="card-body p-5">
-                        <div class="text-center mb-4">
-                            <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" style="max-height: 64px; width: auto;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
-                            <i class="bi bi-key text-primary" style="font-size: 48px; display: none;"></i>
-                            <h2 class="mt-3">Reset Password</h2>
-                            <p class="text-muted">Enter your email to receive a verification code</p>
-                        </div>
+<div class="auth-page">
 
-                        <?php if ($error): ?>
-                            <div class="alert alert-danger"><?php echo $error; ?></div>
-                        <?php endif; ?>
-
-                        <?php if ($success): ?>
-                            <div class="alert alert-success"><?php echo $success; ?></div>
-                        <?php endif; ?>
-
-                        <?php if ($step === 'verify'): ?>
-                            <div class="alert alert-info">
-                                <i class="bi bi-envelope-check"></i> A verification code has been sent to <strong><?php echo htmlspecialchars(maskEmail($_GET['email'] ?? '')); ?></strong>
-                            </div>
-                            <form method="POST" action="" id="verifyForm">
-                                <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
-                                <div class="mb-3">
-                                    <label class="form-label">Verification Code <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control text-center" name="verification_code" 
-                                           maxlength="6" pattern="[0-9]{6}" required autofocus
-                                           placeholder="000000" style="font-size: 24px; letter-spacing: 8px; font-family: monospace;">
-                                    <small class="text-muted">Enter the 6-digit code sent to your email</small>
-                                    <?php if (!empty($error)): ?>
-                                        <div class="text-danger small mt-1"><?php echo $error; ?></div>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="d-grid gap-2">
-                                    <button type="submit" class="btn btn-primary btn-lg">Verify Code</button>
-                                    <button type="submit" name="resend_code" class="btn btn-outline-secondary" onclick="event.preventDefault(); document.getElementById('resendForm').submit();">
-                                        <i class="bi bi-arrow-clockwise"></i> Resend Code
-                                    </button>
-                                </div>
-                            </form>
-                            <form method="POST" action="" id="resendForm" style="display:none;">
-                                <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
-                                <input type="hidden" name="resend_code" value="1">
-                            </form>
-                        <?php elseif ($step === 'reset'): ?>
-                            <?php if (!isset($_SESSION['password_reset_verified']) || $_SESSION['password_reset_verified'] !== ($_GET['email'] ?? '')): ?>
-                                <div class="alert alert-danger">Session expired. Please start over.</div>
-                                <div class="d-grid">
-                                    <a href="forgot-password.php" class="btn btn-primary">Start Over</a>
-                                </div>
-                            <?php else: ?>
-                                <form method="POST" action="">
-                                    <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
-                                    <div class="mb-3">
-                                        <label class="form-label">New Password <span class="text-danger">*</span></label>
-                                        <div class="input-group">
-                                            <input type="password" class="form-control" name="password" id="password" required minlength="<?php echo PASSWORD_MIN_LENGTH; ?>">
-                                            <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('password')">
-                                                <i class="bi bi-eye" id="password-icon"></i>
-                                            </button>
-                                        </div>
-                                        <small class="text-muted">Minimum <?php echo PASSWORD_MIN_LENGTH; ?> characters</small>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label">Confirm New Password <span class="text-danger">*</span></label>
-                                        <div class="input-group">
-                                            <input type="password" class="form-control" name="confirm_password" id="confirm_password" required>
-                                            <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('confirm_password')">
-                                                <i class="bi bi-eye" id="confirm_password-icon"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="d-grid">
-                                        <button type="submit" class="btn btn-primary btn-lg">Reset Password</button>
-                                    </div>
-                                </form>
-                            <?php endif; ?>
-                        <?php elseif ($step === 'complete'): ?>
-                            <div class="text-center">
-                                <i class="bi bi-check-circle text-success" style="font-size: 64px;"></i>
-                                <h3 class="mt-3 text-success">Password Reset Complete!</h3>
-                                <p class="text-muted">Your password has been successfully reset. You can now login with your new password.</p>
-                                <a href="login.php" class="btn btn-primary btn-lg">Go to Login</a>
-                            </div>
-                        <?php else: ?>
-                        <form method="POST" action="">
-                            <div class="mb-3">
-                                <label class="form-label">Email Address <span class="text-danger">*</span></label>
-                                <input type="email" class="form-control" name="email" required autofocus 
-                                       placeholder="Enter your registered email">
-                                <small class="text-muted">We'll send a verification code to this email</small>
-                            </div>
-                            <div class="d-grid">
-                                <button type="submit" class="btn btn-primary btn-lg">Send Verification Code</button>
-                            </div>
-                        </form>
-                        <?php endif; ?>
-
-                        <div class="text-center mt-4">
-                            <p>Remember your password? <a href="login.php">Login here</a></p>
-                            <a href="index.php" class="text-muted">Back to Home</a>
-                        </div>
-                    </div>
-                </div>
-            </div>
+  <!-- LEFT: Image + branding -->
+  <div class="auth-left">
+    <svg class="auth-left-deco" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
+      <path d="M100 10 C60 10, 20 40, 20 80 C20 110, 35 130, 50 160 C65 190, 80 195, 100 180 C120 195, 135 190, 150 160 C165 130, 180 110, 180 80 C180 40, 140 10, 100 10 Z"/>
+    </svg>
+    <div class="auth-left-content">
+      <div class="auth-brand">
+        <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" onerror="this.style.display='none'">
+        <div>
+          <span class="auth-brand-text">Denthub</span>
+          <span class="auth-brand-sub">Dental Care Center</span>
         </div>
+      </div>
+      <h2 class="auth-left-tagline">Reset Your <span>Password.</span></h2>
+      <p class="auth-left-sub">
+        Follow the steps to regain access to your account securely.
+      </p>
     </div>
+  </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        function togglePassword(fieldId) {
-            const field = document.getElementById(fieldId);
-            const icon = document.getElementById(fieldId + '-icon');
-            if (field.type === 'password') {
-                field.type = 'text';
-                icon.classList.remove('bi-eye');
-                icon.classList.add('bi-eye-slash');
-            } else {
-                field.type = 'password';
-                icon.classList.remove('bi-eye-slash');
-                icon.classList.add('bi-eye');
-            }
-        }
-    </script>
+  <!-- RIGHT: Form -->
+  <div class="auth-right">
+    <div class="auth-card">
+
+      <div class="auth-card-logo">
+        <img src="assets/images/logobluetransparent.png" alt="<?php echo APP_NAME; ?>" onerror="this.style.display='none'">
+        <h1 class="auth-card-title">Reset Password</h1>
+        <p class="auth-card-subtitle">Enter your email to receive a verification code</p>
+      </div>
+
+      <div class="auth-divider"></div>
+
+      <?php if ($error): ?>
+        <div class="auth-alert auth-alert-danger">
+          <i class="bi bi-exclamation-circle me-1"></i><?php echo $error; ?>
+        </div>
+      <?php endif; ?>
+      <?php if ($success): ?>
+        <div class="auth-alert auth-alert-success">
+          <i class="bi bi-check-circle me-1"></i><?php echo $success; ?>
+        </div>
+      <?php endif; ?>
+
+      <?php if ($step === 'verify'): ?>
+        <!-- VERIFY STEP -->
+        <div class="auth-alert auth-alert-info">
+          <i class="bi bi-envelope-check me-1"></i>
+          Verification code sent to <strong><?php echo htmlspecialchars(maskEmail($_GET['email'] ?? '')); ?></strong>
+        </div>
+        <form method="POST" action="" id="verifyForm">
+          <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
+          <div style="margin-bottom:1.1rem;">
+            <label class="auth-label"><i class="bi bi-shield-lock"></i> Verification Code</label>
+            <input type="text"
+                   class="auth-input auth-otp-input"
+                   name="verification_code"
+                   maxlength="6"
+                   pattern="[0-9]{6}"
+                   required
+                   autofocus
+                   placeholder="000000">
+            <span class="auth-field-hint">Enter the 6-digit code sent to your email</span>
+            <?php if (!empty($error)): ?>
+              <span class="auth-field-error"><?php echo $error; ?></span>
+            <?php endif; ?>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:0.65rem;">
+            <button type="submit" class="auth-btn auth-btn-primary">
+              <i class="bi bi-check-circle"></i> Verify Code
+            </button>
+            <button type="button" class="auth-btn auth-btn-outline" onclick="document.getElementById('resendForm').submit();">
+              <i class="bi bi-arrow-clockwise"></i> Resend Code
+            </button>
+          </div>
+        </form>
+        <form method="POST" action="" id="resendForm" style="display:none;">
+          <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
+          <input type="hidden" name="resend_code" value="1">
+        </form>
+
+      <?php elseif ($step === 'reset'): ?>
+        <!-- RESET STEP -->
+        <?php if (!isset($_SESSION['password_reset_verified']) || $_SESSION['password_reset_verified'] !== ($_GET['email'] ?? '')): ?>
+          <div class="auth-alert auth-alert-danger">Session expired. Please start over.</div>
+          <a href="forgot-password.php" class="auth-btn auth-btn-primary" style="text-decoration:none;">
+            <i class="bi bi-arrow-left"></i> Start Over
+          </a>
+        <?php else: ?>
+          <form method="POST" action="">
+            <input type="hidden" name="email" value="<?php echo htmlspecialchars($_GET['email'] ?? ''); ?>">
+            <div style="margin-bottom:1rem;">
+              <label class="auth-label"><i class="bi bi-lock"></i> New Password <span style="color:#ef4444;">*</span></label>
+              <div class="auth-input-group">
+                <input type="password"
+                       class="auth-input"
+                       name="password"
+                       id="newPassword"
+                       required
+                       minlength="<?php echo PASSWORD_MIN_LENGTH; ?>">
+                <button type="button" class="auth-eye-btn" onclick="toggleAuthPassword('newPassword','newPassIcon')">
+                  <i class="bi bi-eye" id="newPassIcon"></i>
+                </button>
+              </div>
+              <span class="auth-field-hint">Minimum <?php echo PASSWORD_MIN_LENGTH; ?> characters</span>
+            </div>
+            <div style="margin-bottom:1.25rem;">
+              <label class="auth-label"><i class="bi bi-lock-fill"></i> Confirm New Password <span style="color:#ef4444;">*</span></label>
+              <div class="auth-input-group">
+                <input type="password"
+                       class="auth-input"
+                       name="confirm_password"
+                       id="confirmPassword"
+                       required>
+                <button type="button" class="auth-eye-btn" onclick="toggleAuthPassword('confirmPassword','confirmPassIcon')">
+                  <i class="bi bi-eye" id="confirmPassIcon"></i>
+                </button>
+              </div>
+            </div>
+            <button type="submit" class="auth-btn auth-btn-primary">
+              <i class="bi bi-check-lg"></i> Reset Password
+            </button>
+          </form>
+        <?php endif; ?>
+
+      <?php elseif ($step === 'complete'): ?>
+        <!-- COMPLETE STEP -->
+        <div style="text-align:center; padding:1.5rem 0;">
+          <i class="bi bi-check-circle-fill" style="font-size:3.5rem; color:#10b981;"></i>
+          <h3 style="color:#6ee7b7; margin-top:0.75rem; font-family:'Outfit',sans-serif;">Password Reset Complete!</h3>
+          <p style="color:#94a3b8; margin:0.5rem 0 1.5rem;">Your password has been successfully reset. You can now login with your new password.</p>
+          <a href="login.php" class="auth-btn auth-btn-primary" style="text-decoration:none; display:inline-flex; justify-content:center;">
+            <i class="bi bi-box-arrow-in-right"></i> Go to Login
+          </a>
+        </div>
+
+      <?php else: ?>
+        <!-- REQUEST STEP -->
+        <form method="POST" action="">
+          <div style="margin-bottom:1.25rem;">
+            <label class="auth-label"><i class="bi bi-envelope"></i> Email Address <span style="color:#ef4444;">*</span></label>
+            <input type="email"
+                   class="auth-input"
+                   name="email"
+                   required
+                   autofocus
+                   placeholder="Enter your registered email">
+            <span class="auth-field-hint">We'll send a verification code to this email</span>
+          </div>
+          <button type="submit" class="auth-btn auth-btn-primary">
+            <i class="bi bi-send"></i> Send Verification Code
+          </button>
+        </form>
+      <?php endif; ?>
+
+      <div class="auth-footer">
+        <p style="margin-bottom:0.3rem;">
+          Remember your password? <a href="login.php">Login here</a>
+        </p>
+        <a href="index.php" class="auth-footer-sep" style="color:#64748b; font-size:0.82rem;">&#8592; Back to Home</a>
+      </div>
+
+    </div><!-- /auth-card -->
+  </div><!-- /auth-right -->
+
+</div><!-- /auth-page -->
+
+<script>
+  function toggleAuthPassword(fieldId, iconId) {
+    const field = document.getElementById(fieldId);
+    const icon  = document.getElementById(iconId);
+    if (field.type === 'password') {
+      field.type = 'text';
+      icon.classList.replace('bi-eye','bi-eye-slash');
+    } else {
+      field.type = 'password';
+      icon.classList.replace('bi-eye-slash','bi-eye');
+    }
+  }
+</script>
 </body>
 </html>
