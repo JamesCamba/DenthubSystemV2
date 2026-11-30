@@ -48,7 +48,7 @@ $asset_img = '../assets/images';
             <ul class="dropdown-menu dropdown-menu-dark">
                 <li><a class="dropdown-item" href="profile.php"><i class="bi bi-person me-2"></i> My Profile</a></li>
                 <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item" href="../logout.php"><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
+                <li><a class="dropdown-item" href="../logout.php" data-app-logout><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
             </ul>
         </div>
     </div>
@@ -83,8 +83,17 @@ $asset_img = '../assets/images';
         <ul class="dropdown-menu dropdown-menu-dark">
             <li><a class="dropdown-item" href="profile.php"><i class="bi bi-person me-2"></i> My Profile</a></li>
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="../logout.php"><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
+            <li><a class="dropdown-item" href="../logout.php" data-app-logout><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
         </ul>
     </div>
 </aside>
+<?php
+$topbar_name         = ($patient && !empty($patient['first_name']))
+    ? trim($patient['first_name'] . ' ' . $patient['last_name'])
+    : (string)($_SESSION['patient_name'] ?? 'Patient');
+$topbar_role         = 'Patient';
+$topbar_email        = (string)($patient['email'] ?? '');
+$topbar_profile_href = 'profile.php';
+require __DIR__ . '/../includes/app-topbar.php';
+?>
 <script src="../assets/js/page-shell.js" defer></script>

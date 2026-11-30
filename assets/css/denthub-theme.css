@@ -1,9 +1,12 @@
 /**
- * Denthub Dental Clinic - Admin Dark Theme
+ * Denthub Dental Clinic - App Theme
  * ------------------------------------------------------------------
- * Loaded only on Admin pages, after style.css.
- * Every rule is scoped to body.admin-app so the Patient, Receptionist
- * and Dentist interfaces keep their existing light theme.
+ * One design language for every signed-in role: Admin, Dentist and Patient.
+ * Loaded after style.css on those pages.
+ *
+ * Every rule is scoped to body.denthub-app. Admin pages also keep the
+ * historical body.admin-app class; Dentist and Patient pages add
+ * body.denthub-app, so the public site keeps its light theme.
  *
  * Layout: the pinned .denthub-page-head produced by page-shell.js is
  * turned into the full-width sticky top navbar; the white page sheet is
@@ -11,7 +14,8 @@
  */
 
 /* ================= Design tokens ================= */
-body.admin-app {
+body.denthub-app {
+    /* Shared tokens: these are the single source of truth for all roles. */
     --a-bg: #0B1220;
     --a-bg-elev: #0E1729;
     --a-surface: #111C2E;
@@ -47,7 +51,7 @@ body.admin-app {
     min-height: 100vh;
 }
 
-body.admin-app::before {
+body.denthub-app::before {
     content: "";
     position: fixed;
     inset: 0;
@@ -58,51 +62,51 @@ body.admin-app::before {
         radial-gradient(760px 420px at 8% 108%, rgba(20, 184, 166, 0.10), transparent 72%);
 }
 
-body.admin-app h1,
-body.admin-app h2,
-body.admin-app h3,
-body.admin-app h4,
-body.admin-app h5,
-body.admin-app h6 {
+body.denthub-app h1,
+body.denthub-app h2,
+body.denthub-app h3,
+body.denthub-app h4,
+body.denthub-app h5,
+body.denthub-app h6 {
     color: #EEF4FC;
     font-weight: 650;
     letter-spacing: -0.01em;
 }
 
-body.admin-app a {
+body.denthub-app a {
     color: #7DD3FC;
 }
 
-body.admin-app a:hover {
+body.denthub-app a:hover {
     color: var(--a-cyan);
 }
 
-body.admin-app .text-muted {
+body.denthub-app .text-muted {
     color: var(--a-text-dim) !important;
 }
 
-body.admin-app .text-primary {
+body.denthub-app .text-primary {
     color: #7DD3FC !important;
 }
 
-body.admin-app .text-danger {
+body.denthub-app .text-danger {
     color: #FCA5A5 !important;
 }
 
-body.admin-app .text-success {
+body.denthub-app .text-success {
     color: #5EEAD4 !important;
 }
 
-body.admin-app .text-dark {
+body.denthub-app .text-dark {
     color: #E2E8F0 !important;
 }
 
-body.admin-app hr {
+body.denthub-app hr {
     border-color: var(--a-border);
     opacity: 1;
 }
 
-body.admin-app code {
+body.denthub-app code {
     color: #7DD3FC;
     background: rgba(34, 211, 238, 0.08);
     border: 1px solid rgba(34, 211, 238, 0.16);
@@ -112,24 +116,24 @@ body.admin-app code {
 }
 
 /* ================= Sidebar ================= */
-body.admin-app .denthub-sidebar {
+body.denthub-app .denthub-sidebar {
     background: linear-gradient(180deg, #0F1B2E 0%, #0C1526 100%);
     border-right: 1px solid var(--a-border);
     z-index: 1031;
 }
 
-body.admin-app .denthub-sidebar .sidebar-brand {
+body.denthub-app .denthub-sidebar .sidebar-brand {
     padding: 0.7rem 0.75rem;
     color: #E6F0FB;
     font-size: 0.95rem;
 }
 
-body.admin-app .sidebar-rule {
+body.denthub-app .sidebar-rule {
     background: var(--a-border-soft);
     margin: 0 0.6rem;
 }
 
-body.admin-app .sidebar-group-label {
+body.denthub-app .sidebar-group-label {
     color: var(--a-text-faint);
     letter-spacing: 0.12em;
     font-size: 0.62rem;
@@ -137,8 +141,8 @@ body.admin-app .sidebar-group-label {
     margin: 0.8rem 0.7rem 0.25rem;
 }
 
-body.admin-app .denthub-sidebar .nav-link,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .nav-link {
+body.denthub-app .denthub-sidebar .nav-link,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .nav-link {
     color: #AFC0D8;
     border: 1px solid transparent;
     border-left: 0;
@@ -149,27 +153,27 @@ body.admin-app .offcanvas.denthub-sidebar-offcanvas .nav-link {
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-body.admin-app .denthub-sidebar .nav-link i,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .nav-link i {
+body.denthub-app .denthub-sidebar .nav-link i,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .nav-link i {
     color: #7C93B4;
     font-size: 0.95rem;
     transition: color 0.15s ease;
 }
 
-body.admin-app .denthub-sidebar .nav-link:hover,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .nav-link:hover {
+body.denthub-app .denthub-sidebar .nav-link:hover,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .nav-link:hover {
     background-color: rgba(34, 211, 238, 0.06);
     border-color: rgba(34, 211, 238, 0.16);
     color: #E8F6FF;
 }
 
-body.admin-app .denthub-sidebar .nav-link:hover i,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .nav-link:hover i {
+body.denthub-app .denthub-sidebar .nav-link:hover i,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .nav-link:hover i {
     color: var(--a-cyan);
 }
 
-body.admin-app .denthub-sidebar .nav-link.active,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .nav-link.active {
+body.denthub-app .denthub-sidebar .nav-link.active,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .nav-link.active {
     background: linear-gradient(90deg, rgba(7, 86, 181, 0.7), rgba(34, 211, 238, 0.10));
     border-color: rgba(34, 211, 238, 0.32);
     color: #F3FAFF;
@@ -177,66 +181,66 @@ body.admin-app .offcanvas.denthub-sidebar-offcanvas .nav-link.active {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-body.admin-app .denthub-sidebar .nav-link.active i,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .nav-link.active i {
+body.denthub-app .denthub-sidebar .nav-link.active i,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .nav-link.active i {
     color: var(--a-cyan);
 }
 
-body.admin-app .denthub-sidebar .sidebar-user,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .sidebar-user {
+body.denthub-app .denthub-sidebar .sidebar-user,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .sidebar-user {
     border-top: 1px solid var(--a-border);
     color: var(--a-text);
 }
 
-body.admin-app .denthub-sidebar .sidebar-user > a,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .sidebar-user > a {
+body.denthub-app .denthub-sidebar .sidebar-user > a,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .sidebar-user > a {
     color: #D8E4F3;
     background: rgba(148, 163, 184, 0.08);
     border: 1px solid var(--a-border);
     border-radius: 9px;
 }
 
-body.admin-app .denthub-sidebar .sidebar-user > a:hover,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .sidebar-user > a:hover {
+body.denthub-app .denthub-sidebar .sidebar-user > a:hover,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .sidebar-user > a:hover {
     background: rgba(34, 211, 238, 0.1);
     border-color: rgba(34, 211, 238, 0.28);
     color: #F3FAFF;
 }
 
-body.admin-app .denthub-sidebar .sidebar-user .dropdown-menu,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .sidebar-user .dropdown-menu {
+body.denthub-app .denthub-sidebar .sidebar-user .dropdown-menu,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .sidebar-user .dropdown-menu {
     background-color: var(--a-surface);
     border: 1px solid var(--a-border);
 }
 
-body.admin-app .offcanvas.denthub-sidebar-offcanvas {
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas {
     background: linear-gradient(180deg, #0F1B2E 0%, #0C1526 100%);
     border-right: 1px solid var(--a-border);
     color: var(--a-text);
 }
 
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .offcanvas-header {
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .offcanvas-header {
     border-bottom: 1px solid var(--a-border-soft) !important;
 }
 
-body.admin-app .denthub-sidebar nav::-webkit-scrollbar-thumb,
-body.admin-app .offcanvas.denthub-sidebar-offcanvas .sidebar-nav::-webkit-scrollbar-thumb {
+body.denthub-app .denthub-sidebar nav::-webkit-scrollbar-thumb,
+body.denthub-app .offcanvas.denthub-sidebar-offcanvas .sidebar-nav::-webkit-scrollbar-thumb {
     background: #2A3E58;
 }
 
 /* ================= Page canvas + sticky top navbar ================= */
-body.admin-app .denthub-main {
+body.denthub-app .denthub-main {
     padding: 0;
     background-color: transparent;
     position: relative;
     z-index: 1;
 }
 
-body.admin-app .denthub-main:not(:has(.denthub-page-shell)) {
+body.denthub-app .denthub-main:not(:has(.denthub-page-shell)) {
     padding: 1.25rem 1.5rem 1.5rem;
 }
 
-body.admin-app .denthub-page-shell {
+body.denthub-app .denthub-page-shell {
     min-height: 100vh;
     background: transparent;
     border: 0;
@@ -244,7 +248,7 @@ body.admin-app .denthub-page-shell {
     box-shadow: none;
 }
 
-body.admin-app .denthub-page-head {
+body.denthub-app .denthub-page-head {
     position: sticky;
     top: 0;
     min-height: var(--a-topbar-h);
@@ -258,7 +262,7 @@ body.admin-app .denthub-page-head {
     z-index: 20;
 }
 
-body.admin-app .denthub-page-mark {
+body.denthub-app .denthub-page-mark {
     width: 38px;
     height: 38px;
     border-radius: 11px;
@@ -267,13 +271,13 @@ body.admin-app .denthub-page-mark {
     box-shadow: 0 6px 18px -12px rgba(34, 211, 238, 0.9);
 }
 
-body.admin-app .denthub-page-mark img {
+body.denthub-app .denthub-page-mark img {
     height: 20px;
     max-width: 100%;
     object-fit: contain;
 }
 
-body.admin-app .denthub-page-head .denthub-page-title {
+body.denthub-app .denthub-page-head .denthub-page-title {
     color: #F2F7FD;
     font-size: clamp(1.1rem, 1.5vw, 1.35rem);
     font-weight: 650;
@@ -286,30 +290,30 @@ body.admin-app .denthub-page-head .denthub-page-title {
     text-overflow: ellipsis;
 }
 
-body.admin-app .denthub-page-head .denthub-page-title i {
+body.denthub-app .denthub-page-head .denthub-page-title i {
     color: var(--a-cyan);
     font-size: 0.95em;
 }
 
-body.admin-app .denthub-page-heading {
+body.denthub-app .denthub-page-heading {
     min-width: 0;
 }
 
-body.admin-app .denthub-page-subtitle {
+body.denthub-app .denthub-page-subtitle {
     color: var(--a-text-dim);
     font-size: 0.8rem;
 }
 
-body.admin-app .denthub-page-head > .d-flex {
+body.denthub-app .denthub-page-head > .d-flex {
     gap: 0.5rem;
 }
 
-body.admin-app .denthub-page-body {
+body.denthub-app .denthub-page-body {
     padding: 1.5rem 1.75rem 2.5rem;
 }
 
 /* Mobile/tablet hamburger injected into the sticky bar */
-body.admin-app .admin-sidebar-toggle {
+body.denthub-app .admin-sidebar-toggle {
     display: none;
     align-items: center;
     justify-content: center;
@@ -323,17 +327,17 @@ body.admin-app .admin-sidebar-toggle {
     font-size: 1.1rem;
 }
 
-body.admin-app .admin-sidebar-toggle:hover {
+body.denthub-app .admin-sidebar-toggle:hover {
     border-color: rgba(34, 211, 238, 0.35);
     color: var(--a-cyan);
 }
 
 /* ================= Profile control in the navbar ================= */
-body.admin-app .admin-profile {
+body.denthub-app .admin-profile {
     flex: 0 0 auto;
 }
 
-body.admin-app .admin-profile-btn {
+body.denthub-app .admin-profile-btn {
     display: flex;
     align-items: center;
     gap: 0.55rem;
@@ -345,20 +349,20 @@ body.admin-app .admin-profile-btn {
     transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-body.admin-app .admin-profile-btn:hover,
-body.admin-app .admin-profile-btn[aria-expanded="true"] {
+body.denthub-app .admin-profile-btn:hover,
+body.denthub-app .admin-profile-btn[aria-expanded="true"] {
     border-color: rgba(34, 211, 238, 0.4);
     background-color: var(--a-surface-2);
     color: #fff;
 }
 
-body.admin-app .admin-profile-btn::after {
+body.denthub-app .admin-profile-btn::after {
     margin-left: 0.05rem;
     color: var(--a-text-dim);
     font-size: 0.68rem;
 }
 
-body.admin-app .admin-avatar {
+body.denthub-app .admin-avatar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -373,7 +377,7 @@ body.admin-app .admin-avatar {
     letter-spacing: 0.02em;
 }
 
-body.admin-app .admin-profile-meta {
+body.denthub-app .admin-profile-meta {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -381,7 +385,7 @@ body.admin-app .admin-profile-meta {
     min-width: 0;
 }
 
-body.admin-app .admin-profile-name {
+body.denthub-app .admin-profile-name {
     font-size: 0.8rem;
     font-weight: 600;
     color: #EEF4FC;
@@ -391,12 +395,12 @@ body.admin-app .admin-profile-name {
     white-space: nowrap;
 }
 
-body.admin-app .admin-profile-role {
+body.denthub-app .admin-profile-role {
     font-size: 0.68rem;
     color: var(--a-text-dim);
 }
 
-body.admin-app .dropdown-menu {
+body.denthub-app .dropdown-menu {
     background-color: var(--a-surface);
     border: 1px solid var(--a-border);
     border-radius: 12px;
@@ -406,7 +410,7 @@ body.admin-app .dropdown-menu {
     font-size: 0.85rem;
 }
 
-body.admin-app .dropdown-item {
+body.denthub-app .dropdown-item {
     color: #C6D4E6;
     border-radius: 8px;
     padding: 0.5rem 0.65rem;
@@ -415,33 +419,33 @@ body.admin-app .dropdown-item {
     align-items: center;
 }
 
-body.admin-app .dropdown-item:hover,
-body.admin-app .dropdown-item:focus {
+body.denthub-app .dropdown-item:hover,
+body.denthub-app .dropdown-item:focus {
     background-color: rgba(34, 211, 238, 0.09);
     color: #F1F7FF;
 }
 
-body.admin-app .dropdown-item i {
+body.denthub-app .dropdown-item i {
     color: #8AA2C2;
     width: 1.1rem;
 }
 
-body.admin-app .dropdown-item:hover i {
+body.denthub-app .dropdown-item:hover i {
     color: var(--a-cyan);
 }
 
-body.admin-app .dropdown-divider {
+body.denthub-app .dropdown-divider {
     border-top-color: var(--a-border);
     opacity: 1;
 }
 
-body.admin-app .admin-profile-card {
+body.denthub-app .admin-profile-card {
     padding: 0.55rem 0.65rem 0.7rem;
     border-bottom: 1px solid var(--a-border);
     margin-bottom: 0.35rem;
 }
 
-body.admin-app .admin-profile-full-name {
+body.denthub-app .admin-profile-full-name {
     display: block;
     font-size: 0.88rem;
     font-weight: 650;
@@ -449,7 +453,7 @@ body.admin-app .admin-profile-full-name {
     line-height: 1.25;
 }
 
-body.admin-app .admin-profile-email {
+body.denthub-app .admin-profile-email {
     display: block;
     font-size: 0.74rem;
     color: var(--a-text-dim);
@@ -457,7 +461,7 @@ body.admin-app .admin-profile-email {
     margin-top: 0.1rem;
 }
 
-body.admin-app .admin-profile-badge {
+body.denthub-app .admin-profile-badge {
     display: inline-block;
     margin-top: 0.45rem;
     font-size: 0.64rem;
@@ -472,123 +476,123 @@ body.admin-app .admin-profile-badge {
 }
 
 /* Legacy mobile bar (only shown if the page shell cannot be built) */
-body.admin-app .denthub-mobile-topbar {
+body.denthub-app .denthub-mobile-topbar {
     background-color: var(--a-bg-elev);
     border-bottom: 1px solid var(--a-border);
 }
 
-body.admin-app .denthub-mobile-topbar .btn-sidebar-toggle {
+body.denthub-app .denthub-mobile-topbar .btn-sidebar-toggle {
     color: #D8E4F3;
     border-color: var(--a-border);
 }
 
-body.admin-app .denthub-mobile-topbar .brand-img-wrap img {
+body.denthub-app .denthub-mobile-topbar .brand-img-wrap img {
     filter: brightness(1.6);
 }
 
 /* ================= Dashboard ================= */
-body.admin-app .denthub-stat-card {
+body.denthub-app .denthub-stat-card {
     border: 1px solid var(--a-border);
     border-radius: 16px;
     color: #EEF5FE;
     box-shadow: var(--a-shadow);
 }
 
-body.admin-app .denthub-dash-grid .denthub-stat-card {
+body.denthub-app .denthub-dash-grid .denthub-stat-card {
     background: linear-gradient(180deg, #121E31 0%, #101B2C 100%);
     box-shadow: var(--a-shadow);
 }
 
-body.admin-app .denthub-stat-card.primary {
+body.denthub-app .denthub-stat-card.primary {
     background: linear-gradient(135deg, rgba(7, 86, 181, 0.5) 0%, rgba(13, 27, 47, 0.92) 78%);
     border-color: rgba(59, 130, 246, 0.34);
     color: #EEF5FE;
 }
 
-body.admin-app .denthub-stat-card.warning {
+body.denthub-app .denthub-stat-card.warning {
     background: linear-gradient(135deg, rgba(249, 115, 22, 0.3) 0%, rgba(28, 24, 24, 0.92) 78%);
     border-color: rgba(251, 146, 60, 0.34);
     color: #FDE9D6;
 }
 
-body.admin-app .denthub-stat-card.info {
+body.denthub-app .denthub-stat-card.info {
     background: linear-gradient(135deg, rgba(34, 211, 238, 0.24) 0%, rgba(12, 30, 44, 0.92) 78%);
     border-color: rgba(34, 211, 238, 0.32);
     color: #E6FBFF;
 }
 
-body.admin-app .denthub-stat-card.success {
+body.denthub-app .denthub-stat-card.success {
     background: linear-gradient(135deg, rgba(20, 184, 166, 0.28) 0%, rgba(11, 32, 36, 0.92) 78%);
     border-color: rgba(20, 184, 166, 0.34);
     color: #E6FFFB;
 }
 
-body.admin-app .denthub-stat-card.danger {
+body.denthub-app .denthub-stat-card.danger {
     background: linear-gradient(135deg, rgba(239, 68, 68, 0.28) 0%, rgba(30, 18, 24, 0.92) 78%);
     border-color: rgba(248, 113, 113, 0.34);
     color: #FFEDED;
 }
 
-body.admin-app .denthub-stat-card h3,
-body.admin-app .denthub-stat-card .report-stat-value {
+body.denthub-app .denthub-stat-card h3,
+body.denthub-app .denthub-stat-card .report-stat-value {
     color: #FFFFFF;
     font-weight: 700;
     letter-spacing: -0.02em;
 }
 
-body.admin-app .denthub-dash-grid h6 {
+body.denthub-app .denthub-dash-grid h6 {
     color: #B7C9E1;
     font-weight: 600;
 }
 
-body.admin-app .denthub-stat-card.warning h6 {
+body.denthub-app .denthub-stat-card.warning h6 {
     color: #FBD5B5;
 }
 
-body.admin-app .denthub-stat-card.danger h6 {
+body.denthub-app .denthub-stat-card.danger h6 {
     color: #FBC4C4;
 }
 
-body.admin-app .denthub-stat-card.info h6 {
+body.denthub-app .denthub-stat-card.info h6 {
     color: #A5F3FC;
 }
 
-body.admin-app .denthub-dash-grid .denthub-stat-icon {
+body.denthub-app .denthub-dash-grid .denthub-stat-icon {
     color: rgba(226, 240, 255, 0.45);
 }
 
-body.admin-app .denthub-stat-meta {
+body.denthub-app .denthub-stat-meta {
     color: inherit;
 }
 
-body.admin-app .denthub-branch-widget {
+body.denthub-app .denthub-branch-widget {
     background: linear-gradient(180deg, #121E31 0%, #101B2C 100%);
     border: 1px solid var(--a-border);
     color: var(--a-text);
     border-radius: 16px;
 }
 
-body.admin-app .denthub-branch-widget h6 {
+body.denthub-app .denthub-branch-widget h6 {
     color: #B7C9E1;
 }
 
-body.admin-app .denthub-dash-chart-card {
+body.denthub-app .denthub-dash-chart-card {
     background: linear-gradient(180deg, #121E31 0%, #101B2C 100%);
     border: 1px solid var(--a-border);
     border-radius: 16px;
     box-shadow: var(--a-shadow);
 }
 
-body.admin-app .denthub-dash-chart-card .denthub-card-header {
+body.denthub-app .denthub-dash-chart-card .denthub-card-header {
     font-size: 0.9rem;
 }
 
-body.admin-app .denthub-chart-range {
+body.denthub-app .denthub-chart-range {
     color: #9FB4CE;
 }
 
 /* ================= Cards & panel headers ================= */
-body.admin-app .card {
+body.denthub-app .card {
     background: linear-gradient(180deg, #121E31 0%, #101B2C 100%);
     border: 1px solid var(--a-border);
     border-radius: var(--a-radius-lg);
@@ -596,11 +600,11 @@ body.admin-app .card {
     box-shadow: var(--a-shadow);
 }
 
-body.admin-app .card:hover {
+body.denthub-app .card:hover {
     box-shadow: var(--a-shadow);
 }
 
-body.admin-app .card-header {
+body.denthub-app .card-header {
     background-color: transparent;
     border-bottom: 1px solid var(--a-border);
     padding: 0.9rem 1.25rem;
@@ -608,24 +612,24 @@ body.admin-app .card-header {
     font-weight: 600;
 }
 
-body.admin-app .card-body {
+body.denthub-app .card-body {
     padding: 1.25rem;
 }
 
-body.admin-app .card-header.bg-primary {
+body.denthub-app .card-header.bg-primary {
     background-color: rgba(7, 86, 181, 0.3) !important;
     border-bottom-color: rgba(34, 211, 238, 0.26);
     color: #E6F6FF !important;
 }
 
-body.admin-app .card-header.bg-warning {
+body.denthub-app .card-header.bg-warning {
     background-color: rgba(251, 146, 60, 0.16) !important;
     border-bottom-color: rgba(251, 146, 60, 0.3);
     color: #FDBA74 !important;
 }
 
-body.admin-app .denthub-card-header,
-body.admin-app .modal-header.denthub-modal-header {
+body.denthub-app .denthub-card-header,
+body.denthub-app .modal-header.denthub-modal-header {
     background-color: rgba(14, 26, 44, 0.92);
     color: #E7EFFA;
     border-bottom: 1px solid var(--a-border);
@@ -634,24 +638,24 @@ body.admin-app .modal-header.denthub-modal-header {
     font-weight: 600;
 }
 
-body.admin-app .modal-header.denthub-modal-header {
+body.denthub-app .modal-header.denthub-modal-header {
     color: #E7EFFA;
     border-bottom: 1px solid var(--a-border);
 }
 
-body.admin-app .denthub-card-header.denthub-header-green {
+body.denthub-app .denthub-card-header.denthub-header-green {
     background-color: rgba(20, 184, 166, 0.12);
     border-bottom-color: rgba(20, 184, 166, 0.3);
     color: #5EEAD4;
 }
 
-body.admin-app .denthub-card-header.denthub-header-yellow {
+body.denthub-app .denthub-card-header.denthub-header-yellow {
     background-color: rgba(251, 146, 60, 0.14);
     border-bottom-color: rgba(251, 146, 60, 0.3);
     color: #FDBA74;
 }
 
-body.admin-app .reports-tab-header {
+body.denthub-app .reports-tab-header {
     background-color: rgba(7, 86, 181, 0.24);
     border-bottom: 1px solid rgba(34, 211, 238, 0.22);
     color: #E6F6FF !important;
@@ -660,7 +664,7 @@ body.admin-app .reports-tab-header {
     font-weight: 600;
 }
 
-body.admin-app .view-patient-tab-primary {
+body.denthub-app .view-patient-tab-primary {
     background-color: rgba(7, 86, 181, 0.24);
     border-bottom: 1px solid rgba(34, 211, 238, 0.22);
     color: #E6F6FF !important;
@@ -668,7 +672,7 @@ body.admin-app .view-patient-tab-primary {
     border-radius: var(--a-radius-lg) var(--a-radius-lg) 0 0;
 }
 
-body.admin-app .view-patient-tab-green {
+body.denthub-app .view-patient-tab-green {
     background-color: rgba(20, 184, 166, 0.12);
     border-bottom: 1px solid rgba(20, 184, 166, 0.3);
     color: #5EEAD4 !important;
@@ -676,15 +680,15 @@ body.admin-app .view-patient-tab-green {
     border-radius: var(--a-radius-lg) var(--a-radius-lg) 0 0;
 }
 
-body.admin-app .schedule-tab-block {
+body.denthub-app .schedule-tab-block {
     background-color: rgba(7, 86, 181, 0.24);
     border-bottom: 1px solid rgba(34, 211, 238, 0.22);
     color: #E6F6FF !important;
     border-radius: var(--a-radius-lg) var(--a-radius-lg) 0 0;
 }
 
-body.admin-app .schedule-tab-blocked,
-body.admin-app .nav-tabs .nav-link.schedule-tab-blocked {
+body.denthub-app .schedule-tab-blocked,
+body.denthub-app .nav-tabs .nav-link.schedule-tab-blocked {
     background-color: rgba(239, 68, 68, 0.12) !important;
     color: #FCA5A5 !important;
     border: 1px solid transparent;
@@ -694,27 +698,27 @@ body.admin-app .nav-tabs .nav-link.schedule-tab-blocked {
     font-size: 0.8rem;
 }
 
-body.admin-app .schedule-tab-blocked:hover,
-body.admin-app .nav-tabs .nav-link.schedule-tab-blocked:hover {
+body.denthub-app .schedule-tab-blocked:hover,
+body.denthub-app .nav-tabs .nav-link.schedule-tab-blocked:hover {
     background-color: rgba(239, 68, 68, 0.2) !important;
     color: #FECACA !important;
 }
 
-body.admin-app .schedule-tab-blocked.active,
-body.admin-app .nav-tabs .nav-link.schedule-tab-blocked.active {
+body.denthub-app .schedule-tab-blocked.active,
+body.denthub-app .nav-tabs .nav-link.schedule-tab-blocked.active {
     background-color: rgba(239, 68, 68, 0.28) !important;
     color: #FEE2E2 !important;
     border-color: rgba(239, 68, 68, 0.4);
     border-bottom-color: transparent;
 }
 
-body.admin-app .card.denthub-card-rounded {
+body.denthub-app .card.denthub-card-rounded {
     border-radius: var(--a-radius-lg);
     overflow: hidden;
 }
 
 /* ================= Tables ================= */
-body.admin-app .table {
+body.denthub-app .table {
     --bs-table-bg: transparent;
     --bs-table-color: #C9D6E7;
     --bs-table-border-color: var(--a-border);
@@ -725,19 +729,19 @@ body.admin-app .table {
     vertical-align: middle;
 }
 
-body.admin-app .table > :not(caption) > * > * {
+body.denthub-app .table > :not(caption) > * > * {
     background-color: transparent;
     border-bottom-color: var(--a-border);
     padding: 0.65rem 1rem;
     box-shadow: none;
 }
 
-body.admin-app .table thead {
+body.denthub-app .table thead {
     background-color: rgba(11, 18, 32, 0.9);
     color: #93A7C2;
 }
 
-body.admin-app .table thead th {
+body.denthub-app .table thead th {
     background-color: rgba(11, 18, 32, 0.9);
     color: #8FA6C4;
     border: none;
@@ -750,51 +754,51 @@ body.admin-app .table thead th {
     white-space: nowrap;
 }
 
-body.admin-app .table thead a {
+body.denthub-app .table thead a {
     color: #93A7C2 !important;
 }
 
-body.admin-app .table thead a:hover {
+body.denthub-app .table thead a:hover {
     color: var(--a-cyan) !important;
 }
 
-body.admin-app .table tbody tr:hover {
+body.denthub-app .table tbody tr:hover {
     background-color: rgba(34, 211, 238, 0.045);
 }
 
-body.admin-app .table-bordered,
-body.admin-app .table-bordered > :not(caption) > * > * {
+body.denthub-app .table-bordered,
+body.denthub-app .table-bordered > :not(caption) > * > * {
     border-color: var(--a-border);
 }
 
-body.admin-app .table-scroll-wrapper {
+body.denthub-app .table-scroll-wrapper {
     border: 1px solid var(--a-border);
     border-radius: var(--a-radius);
 }
 
-body.admin-app .users-table th,
-body.admin-app .users-table td {
+body.denthub-app .users-table th,
+body.denthub-app .users-table td {
     border-color: var(--a-border);
 }
 
-body.admin-app .denthub-table-pagination {
+body.denthub-app .denthub-table-pagination {
     gap: 0.5rem;
     padding: 0 0 0.85rem;
     margin-bottom: 0;
 }
 
-body.admin-app .denthub-table-pagination .page-info {
+body.denthub-app .denthub-table-pagination .page-info {
     color: #9FB4CE;
     font-size: 0.82rem;
     font-weight: 600;
 }
 
-body.admin-app .denthub-page-arrow {
+body.denthub-app .denthub-page-arrow {
     border-color: var(--a-border);
 }
 
 /* ================= Forms ================= */
-body.admin-app .form-label {
+body.denthub-app .form-label {
     color: #A9BBD4;
     font-size: 0.78rem;
     font-weight: 600;
@@ -802,8 +806,8 @@ body.admin-app .form-label {
     margin-bottom: 0.35rem;
 }
 
-body.admin-app .form-control,
-body.admin-app .form-select {
+body.denthub-app .form-control,
+body.denthub-app .form-select {
     background-color: #0C1626;
     border: 1px solid var(--a-border);
     border-radius: var(--a-radius-sm);
@@ -813,78 +817,78 @@ body.admin-app .form-select {
     transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
-body.admin-app .form-control::placeholder {
+body.denthub-app .form-control::placeholder {
     color: var(--a-text-faint);
 }
 
-body.admin-app .form-control:focus,
-body.admin-app .form-select:focus {
+body.denthub-app .form-control:focus,
+body.denthub-app .form-select:focus {
     background-color: #0E1A2C;
     border-color: rgba(34, 211, 238, 0.55);
     box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14);
     color: #F2F7FD;
 }
 
-body.admin-app .form-control:disabled,
-body.admin-app .form-select:disabled {
+body.denthub-app .form-control:disabled,
+body.denthub-app .form-select:disabled {
     background-color: #0A1424;
     border-color: var(--a-border-soft);
     color: var(--a-text-faint);
     opacity: 1;
 }
 
-body.admin-app .form-select option {
+body.denthub-app .form-select option {
     background-color: #0C1626;
     color: var(--a-text);
 }
 
-body.admin-app .input-group-text {
+body.denthub-app .input-group-text {
     background-color: var(--a-surface-2);
     border-color: var(--a-border);
     color: #C6D4E6;
 }
 
-body.admin-app .form-check-input {
+body.denthub-app .form-check-input {
     background-color: #0C1626;
     border-color: #2A3B54;
 }
 
-body.admin-app .form-check-input:checked {
+body.denthub-app .form-check-input:checked {
     background-color: var(--a-blue);
     border-color: var(--a-cyan);
 }
 
-body.admin-app .form-check-label {
+body.denthub-app .form-check-label {
     color: #C6D4E6;
 }
 
-body.admin-app .form-text,
-body.admin-app small.text-muted {
+body.denthub-app .form-text,
+body.denthub-app small.text-muted {
     color: var(--a-text-faint) !important;
 }
 
-body.admin-app td .form-select.form-select-sm {
+body.denthub-app td .form-select.form-select-sm {
     background-color: #0C1626;
     color: var(--a-text);
     border-color: var(--a-border);
 }
 
-body.admin-app .add-user-section {
+body.denthub-app .add-user-section {
     color: #7DD3FC;
     border-bottom-color: var(--a-border);
 }
 
-body.admin-app .add-user-actions {
+body.denthub-app .add-user-actions {
     background: var(--a-surface);
     border-top-color: var(--a-border);
 }
 
-body.admin-app .add-user-services {
+body.denthub-app .add-user-services {
     border-color: var(--a-border);
 }
 
 /* ================= Buttons ================= */
-body.admin-app .btn {
+body.denthub-app .btn {
     border-radius: var(--a-radius-sm);
     font-size: 0.84rem;
     font-weight: 600;
@@ -892,136 +896,136 @@ body.admin-app .btn {
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-body.admin-app .btn-primary {
+body.denthub-app .btn-primary {
     background-color: var(--a-blue);
     border-color: rgba(34, 211, 238, 0.28);
     color: #F2FAFF;
 }
 
-body.admin-app .btn-primary:hover,
-body.admin-app .btn-primary:focus {
+body.denthub-app .btn-primary:hover,
+body.denthub-app .btn-primary:focus {
     background-color: var(--a-blue-hover);
     border-color: rgba(34, 211, 238, 0.55);
     color: #FFFFFF;
 }
 
-body.admin-app .btn-secondary {
+body.denthub-app .btn-secondary {
     background-color: var(--a-surface-2);
     border-color: var(--a-border);
     color: #C6D4E6;
 }
 
-body.admin-app .btn-secondary:hover,
-body.admin-app .btn-secondary:focus {
+body.denthub-app .btn-secondary:hover,
+body.denthub-app .btn-secondary:focus {
     background-color: var(--a-surface-3);
     border-color: rgba(148, 163, 184, 0.35);
     color: #F2F7FD;
 }
 
-body.admin-app .btn-success {
+body.denthub-app .btn-success {
     background-color: rgba(20, 184, 166, 0.18);
     border-color: rgba(20, 184, 166, 0.45);
     color: #5EEAD4;
 }
 
-body.admin-app .btn-success:hover,
-body.admin-app .btn-success:focus {
+body.denthub-app .btn-success:hover,
+body.denthub-app .btn-success:focus {
     background-color: rgba(20, 184, 166, 0.28);
     border-color: rgba(20, 184, 166, 0.65);
     color: #CCFBF1;
 }
 
-body.admin-app .btn-warning {
+body.denthub-app .btn-warning {
     background-color: rgba(251, 146, 60, 0.16);
     border-color: rgba(251, 146, 60, 0.42);
     color: #FDBA74;
 }
 
-body.admin-app .btn-warning:hover,
-body.admin-app .btn-warning:focus {
+body.denthub-app .btn-warning:hover,
+body.denthub-app .btn-warning:focus {
     background-color: rgba(251, 146, 60, 0.26);
     border-color: rgba(251, 146, 60, 0.6);
     color: #FFEDD5;
 }
 
-body.admin-app .btn-danger {
+body.denthub-app .btn-danger {
     background-color: rgba(239, 68, 68, 0.18);
     border-color: rgba(239, 68, 68, 0.45);
     color: #FCA5A5;
 }
 
-body.admin-app .btn-danger:hover,
-body.admin-app .btn-danger:focus {
+body.denthub-app .btn-danger:hover,
+body.denthub-app .btn-danger:focus {
     background-color: rgba(239, 68, 68, 0.3);
     border-color: rgba(239, 68, 68, 0.65);
     color: #FEE2E2;
 }
 
-body.admin-app .btn-outline-primary {
+body.denthub-app .btn-outline-primary {
     color: #7DD3FC;
     border-color: rgba(34, 211, 238, 0.32);
     background-color: transparent;
 }
 
-body.admin-app .btn-outline-primary:hover,
-body.admin-app .btn-outline-primary:focus {
+body.denthub-app .btn-outline-primary:hover,
+body.denthub-app .btn-outline-primary:focus {
     background-color: rgba(34, 211, 238, 0.12);
     border-color: rgba(34, 211, 238, 0.55);
     color: #E0F7FF;
 }
 
-body.admin-app .btn-outline-primary.active {
+body.denthub-app .btn-outline-primary.active {
     background-color: rgba(7, 86, 181, 0.8);
     border-color: rgba(34, 211, 238, 0.6);
     color: #F2FAFF;
 }
 
-body.admin-app .btn-outline-secondary {
+body.denthub-app .btn-outline-secondary {
     color: #C0D0E4;
     border-color: var(--a-border);
     background-color: transparent;
 }
 
-body.admin-app .btn-outline-secondary:hover,
-body.admin-app .btn-outline-secondary:focus {
+body.denthub-app .btn-outline-secondary:hover,
+body.denthub-app .btn-outline-secondary:focus {
     background-color: var(--a-surface-2);
     border-color: rgba(148, 163, 184, 0.4);
     color: #F2F7FD;
 }
 
-body.admin-app .btn-outline-success {
+body.denthub-app .btn-outline-success {
     color: #5EEAD4;
     border-color: rgba(20, 184, 166, 0.42);
 }
 
-body.admin-app .btn-outline-success:hover {
+body.denthub-app .btn-outline-success:hover {
     background-color: rgba(20, 184, 166, 0.16);
     border-color: rgba(20, 184, 166, 0.6);
     color: #CCFBF1;
 }
 
-body.admin-app .btn-outline-danger {
+body.denthub-app .btn-outline-danger {
     color: #FCA5A5;
     border-color: rgba(239, 68, 68, 0.42);
 }
 
-body.admin-app .btn-outline-danger:hover {
+body.denthub-app .btn-outline-danger:hover {
     background-color: rgba(239, 68, 68, 0.16);
     border-color: rgba(239, 68, 68, 0.62);
     color: #FEE2E2;
 }
 
-body.admin-app .btn-close {
+body.denthub-app .btn-close {
     filter: invert(1) grayscale(1) brightness(1.7);
     opacity: 0.65;
 }
 
-body.admin-app .btn-close:hover {
+body.denthub-app .btn-close:hover {
     opacity: 1;
 }
 
 /* ================= Badges ================= */
-body.admin-app .badge {
+body.denthub-app .badge {
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.015em;
@@ -1030,62 +1034,62 @@ body.admin-app .badge {
     border: 1px solid transparent;
 }
 
-body.admin-app .badge.bg-primary {
+body.denthub-app .badge.bg-primary {
     background-color: rgba(59, 130, 246, 0.16) !important;
     border-color: rgba(59, 130, 246, 0.38);
     color: #93C5FD !important;
 }
 
-body.admin-app .badge.bg-success {
+body.denthub-app .badge.bg-success {
     background-color: rgba(20, 184, 166, 0.16) !important;
     border-color: rgba(20, 184, 166, 0.38);
     color: #5EEAD4 !important;
 }
 
-body.admin-app .badge.bg-danger {
+body.denthub-app .badge.bg-danger {
     background-color: rgba(239, 68, 68, 0.16) !important;
     border-color: rgba(239, 68, 68, 0.4);
     color: #FCA5A5 !important;
 }
 
-body.admin-app .badge.bg-warning {
+body.denthub-app .badge.bg-warning {
     background-color: rgba(251, 146, 60, 0.16) !important;
     border-color: rgba(251, 146, 60, 0.4);
     color: #FDBA74 !important;
 }
 
-body.admin-app .badge.bg-info {
+body.denthub-app .badge.bg-info {
     background-color: rgba(34, 211, 238, 0.14) !important;
     border-color: rgba(34, 211, 238, 0.36);
     color: #67E8F9 !important;
 }
 
-body.admin-app .badge.bg-secondary {
+body.denthub-app .badge.bg-secondary {
     background-color: rgba(148, 163, 184, 0.14) !important;
     border-color: rgba(148, 163, 184, 0.32);
     color: #CBD5E1 !important;
 }
 
-body.admin-app .badge.bg-light {
+body.denthub-app .badge.bg-light {
     background-color: var(--a-surface-2) !important;
     border-color: var(--a-border);
     color: #CBD5E1 !important;
 }
 
-body.admin-app .badge.bg-dark {
+body.denthub-app .badge.bg-dark {
     background-color: var(--a-surface-3) !important;
     border-color: var(--a-border);
     color: #CBD5E1 !important;
 }
 
 /* ================= Tabs ================= */
-body.admin-app .nav-tabs {
+body.denthub-app .nav-tabs {
     border-bottom: 1px solid var(--a-border);
     gap: 0.25rem;
     padding: 0.5rem 0.6rem 0;
 }
 
-body.admin-app .nav-tabs .nav-link {
+body.denthub-app .nav-tabs .nav-link {
     color: #9FB4CE;
     border: 1px solid transparent;
     border-radius: 10px 10px 0 0;
@@ -1094,12 +1098,12 @@ body.admin-app .nav-tabs .nav-link {
     padding: 0.55rem 0.8rem;
 }
 
-body.admin-app .nav-tabs .nav-link:hover {
+body.denthub-app .nav-tabs .nav-link:hover {
     color: #E6F6FF;
     background-color: rgba(34, 211, 238, 0.06);
 }
 
-body.admin-app .nav-tabs .nav-link.active {
+body.denthub-app .nav-tabs .nav-link.active {
     color: #E6F6FF;
     background-color: rgba(34, 211, 238, 0.1);
     border-color: var(--a-border);
@@ -1107,7 +1111,7 @@ body.admin-app .nav-tabs .nav-link.active {
 }
 
 /* ================= Alerts ================= */
-body.admin-app .alert {
+body.denthub-app .alert {
     border-radius: 12px;
     border: 1px solid var(--a-border);
     background-color: var(--a-surface-2);
@@ -1116,36 +1120,36 @@ body.admin-app .alert {
     padding: 0.8rem 1rem;
 }
 
-body.admin-app .alert-success {
+body.denthub-app .alert-success {
     background-color: rgba(20, 184, 166, 0.1);
     border-color: rgba(20, 184, 166, 0.3);
     color: #99F6E4;
 }
 
-body.admin-app .alert-danger {
+body.denthub-app .alert-danger {
     background-color: rgba(239, 68, 68, 0.1);
     border-color: rgba(239, 68, 68, 0.32);
     color: #FECACA;
 }
 
-body.admin-app .alert-warning {
+body.denthub-app .alert-warning {
     background-color: rgba(251, 146, 60, 0.1);
     border-color: rgba(251, 146, 60, 0.32);
     color: #FED7AA;
 }
 
-body.admin-app .alert-info {
+body.denthub-app .alert-info {
     background-color: rgba(34, 211, 238, 0.09);
     border-color: rgba(34, 211, 238, 0.3);
     color: #A5F3FC;
 }
 
-body.admin-app .alert a {
+body.denthub-app .alert a {
     color: #A5F3FC;
 }
 
 /* ================= Modals ================= */
-body.admin-app .modal-content {
+body.denthub-app .modal-content {
     background-color: var(--a-surface);
     border: 1px solid var(--a-border);
     border-radius: 16px;
@@ -1153,273 +1157,458 @@ body.admin-app .modal-content {
     box-shadow: var(--a-shadow-lg);
 }
 
-body.admin-app .modal-header {
+body.denthub-app .modal-header {
     border-bottom: 1px solid var(--a-border);
     padding: 0.95rem 1.25rem;
 }
 
-body.admin-app .modal-title {
+body.denthub-app .modal-title {
     font-size: 1rem;
     font-weight: 650;
     color: #F2F7FD;
 }
 
-body.admin-app .modal-body {
+body.denthub-app .modal-body {
     padding: 1.25rem;
     color: #C9D6E7;
     font-size: 0.9rem;
 }
 
-body.admin-app .modal-footer {
+body.denthub-app .modal-footer {
     border-top: 1px solid var(--a-border);
     padding: 0.85rem 1.25rem;
     gap: 0.5rem;
 }
 
-body.admin-app .modal-backdrop.show {
+body.denthub-app .modal-backdrop.show {
     background-color: #020617;
     opacity: 0.68;
 }
 
 /* ================= Calendar ================= */
-body.admin-app .denthub-calendar-day {
+body.denthub-app .denthub-calendar-day {
     color: #CBD5E1;
     border-color: var(--a-border) !important;
     transition: background-color 0.15s ease;
 }
 
-body.admin-app .denthub-calendar-day:hover {
+body.denthub-app .denthub-calendar-day:hover {
     background-color: rgba(34, 211, 238, 0.08) !important;
 }
 
-body.admin-app .denthub-calendar-day small {
+body.denthub-app .denthub-calendar-day small {
     color: #9FB4CE;
 }
 
-body.admin-app #monthLabel {
+body.denthub-app #monthLabel {
     color: #E7EFFA;
     font-weight: 600;
 }
 
 /* ================= Misc ================= */
-body.admin-app .sensitive-toggle.btn-outline-secondary {
+body.denthub-app .sensitive-toggle.btn-outline-secondary {
     border-color: var(--a-border);
     color: #9FB4CE;
 }
 
-body.admin-app .ref-number,
-body.admin-app .appointment-ref,
-body.admin-app .patient-number {
+body.denthub-app .ref-number,
+body.denthub-app .appointment-ref,
+body.denthub-app .patient-number {
     color: #FCA5A5 !important;
 }
 
-body.admin-app .shadow-sm {
+body.denthub-app .shadow-sm {
     box-shadow: var(--a-shadow) !important;
 }
 
-body.admin-app ::-webkit-scrollbar {
+body.denthub-app ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
 }
 
-body.admin-app ::-webkit-scrollbar-track {
+body.denthub-app ::-webkit-scrollbar-track {
     background: #0A1424;
 }
 
-body.admin-app ::-webkit-scrollbar-thumb {
+body.denthub-app ::-webkit-scrollbar-thumb {
     background: #23364F;
     border-radius: 999px;
     border: 2px solid #0A1424;
 }
 
-body.admin-app ::-webkit-scrollbar-thumb:hover {
+body.denthub-app ::-webkit-scrollbar-thumb:hover {
     background: #2E4765;
 }
 
 /* ================= Responsive ================= */
 @media (max-width: 991.98px) {
     /* The sticky page header doubles as the mobile top bar. */
-    body.admin-app:has(.denthub-page-head) .denthub-mobile-topbar {
+    body.denthub-app:has(.denthub-page-head) .denthub-mobile-topbar {
         display: none !important;
     }
 
-    body.admin-app .denthub-main {
+    body.denthub-app .denthub-main {
         padding: 0;
     }
 
-    body.admin-app .denthub-main:not(:has(.denthub-page-shell)) {
+    body.denthub-app .denthub-main:not(:has(.denthub-page-shell)) {
         padding: 1rem 1rem 1.5rem;
     }
 
-    body.admin-app .denthub-page-head {
+    body.denthub-app .denthub-page-head {
         top: 0;
         padding: 0.6rem 1rem;
         gap: 0.6rem;
     }
 
-    body.admin-app .admin-sidebar-toggle {
+    body.denthub-app .admin-sidebar-toggle {
         display: inline-flex;
     }
 
-    body.admin-app .admin-profile-meta {
+    body.denthub-app .admin-profile-meta {
         display: none;
     }
 
-    body.admin-app .admin-profile-btn {
+    body.denthub-app .admin-profile-btn {
         padding: 0.25rem 0.5rem 0.25rem 0.25rem;
     }
 
-    body.admin-app .denthub-page-body {
+    body.denthub-app .denthub-page-body {
         padding: 1.1rem 1rem 2.25rem;
     }
 
-    body.admin-app .denthub-page-mark {
+    body.denthub-app .denthub-page-mark {
         width: 34px;
         height: 34px;
     }
 
-    body.admin-app .denthub-page-mark img {
+    body.denthub-app .denthub-page-mark img {
         height: 18px;
     }
 
-    body.admin-app .table-responsive {
+    body.denthub-app .table-responsive {
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
     }
 }
 
 @media (max-width: 767.98px) {
-    body.admin-app .denthub-main,
-    body.admin-app .denthub-main:has(.denthub-page-shell) {
+    body.denthub-app .denthub-main,
+    body.denthub-app .denthub-main:has(.denthub-page-shell) {
         padding: 0 !important;
     }
 
-    body.admin-app .denthub-main:not(:has(.denthub-page-shell)) {
+    body.denthub-app .denthub-main:not(:has(.denthub-page-shell)) {
         padding: 4.25rem 0.85rem 1.25rem !important;
     }
 
-    body.admin-app .denthub-page-head {
+    body.denthub-app .denthub-page-head {
         padding: 0.55rem 0.85rem;
         min-height: 60px;
     }
 
-    body.admin-app .denthub-page-body {
+    body.denthub-app .denthub-page-body {
         padding: 1rem 0.85rem 2rem;
     }
 
-    body.admin-app .denthub-page-title {
+    body.denthub-app .denthub-page-title {
         font-size: 1rem;
     }
 
-    body.admin-app .denthub-page-shell {
+    body.denthub-app .denthub-page-shell {
         min-height: calc(100vh - 0px);
     }
 
-    body.admin-app .card-body,
-    body.admin-app .denthub-dash-grid .card-body {
+    body.denthub-app .card-body,
+    body.denthub-app .denthub-dash-grid .card-body {
         padding: 1rem;
     }
 
-    body.admin-app .denthub-dash-grid h3 {
+    body.denthub-app .denthub-dash-grid h3 {
         font-size: 1.55rem;
     }
 
-    body.admin-app .table > :not(caption) > * > * {
+    body.denthub-app .table > :not(caption) > * > * {
         padding: 0.55rem 0.7rem;
         font-size: 0.82rem;
     }
 
-    body.admin-app .table thead th {
+    body.denthub-app .table thead th {
         font-size: 0.66rem;
         padding: 0.55rem 0.7rem;
     }
 
-    body.admin-app .alert {
+    body.denthub-app .alert {
         font-size: 0.82rem;
         padding: 0.7rem 0.85rem;
     }
 }
 
 @media (max-width: 575.98px) {
-    body.admin-app .denthub-page-head .denthub-page-title {
+    body.denthub-app .denthub-page-head .denthub-page-title {
         font-size: 0.95rem;
     }
 
-    body.admin-app .admin-avatar {
+    body.denthub-app .admin-avatar {
         width: 30px;
         height: 30px;
         font-size: 0.7rem;
     }
 
-    body.admin-app .btn {
+    body.denthub-app .btn {
         font-size: 0.8rem;
         padding: 0.44rem 0.7rem;
     }
 
-    body.admin-app .dropdown-menu {
+    body.denthub-app .dropdown-menu {
         min-width: 205px;
     }
 
-    body.admin-app .denthub-page-body {
+    body.denthub-app .denthub-page-body {
         padding: 0.9rem 0.7rem 1.75rem;
     }
 }
 
 /* ================= Print ================= */
 @media print {
-    body.admin-app {
+    body.denthub-app {
         background: #FFFFFF !important;
         color: #111827 !important;
     }
 
-    body.admin-app::before,
-    body.admin-app .admin-profile,
-    body.admin-app .admin-sidebar-toggle,
-    body.admin-app .denthub-page-mark,
-    body.admin-app .modal,
-    body.admin-app .modal-backdrop {
+    body.denthub-app::before,
+    body.denthub-app .admin-profile,
+    body.denthub-app .admin-sidebar-toggle,
+    body.denthub-app .denthub-page-mark,
+    body.denthub-app .modal,
+    body.denthub-app .modal-backdrop {
         display: none !important;
     }
 
-    body.admin-app .denthub-page-shell,
-    body.admin-app .denthub-page-body {
+    body.denthub-app .denthub-page-shell,
+    body.denthub-app .denthub-page-body {
         background: #FFFFFF !important;
         padding: 0 !important;
     }
 
-    body.admin-app .denthub-page-head {
+    body.denthub-app .denthub-page-head {
         background: #FFFFFF !important;
         border-bottom: 1px solid #D1D5DB;
     }
 
-    body.admin-app .denthub-page-head .denthub-page-title,
-    body.admin-app h1,
-    body.admin-app h2,
-    body.admin-app h3,
-    body.admin-app h4,
-    body.admin-app h5,
-    body.admin-app h6,
-    body.admin-app .card-header,
-    body.admin-app .reports-tab-header {
+    body.denthub-app .denthub-page-head .denthub-page-title,
+    body.denthub-app h1,
+    body.denthub-app h2,
+    body.denthub-app h3,
+    body.denthub-app h4,
+    body.denthub-app h5,
+    body.denthub-app h6,
+    body.denthub-app .card-header,
+    body.denthub-app .reports-tab-header {
         color: #111827 !important;
         background: #FFFFFF !important;
     }
 
-    body.admin-app .card {
+    body.denthub-app .card {
         background: #FFFFFF !important;
         border: 1px solid #D1D5DB !important;
         box-shadow: none !important;
         color: #111827 !important;
     }
 
-    body.admin-app .table {
+    body.denthub-app .table {
         --bs-table-color: #111827;
         --bs-table-border-color: #D1D5DB;
     }
 
-    body.admin-app .table thead,
-    body.admin-app .table thead th {
+    body.denthub-app .table thead,
+    body.denthub-app .table thead th {
         background: #F3F4F6 !important;
         color: #111827 !important;
     }
+}
+
+/* ================= Shared role pages (Dentist / Patient) =================
+ * Components that only appear outside the Admin screens. They reuse the same
+ * tokens so every role reads as one product.
+ */
+
+/* Light-blue content cards (#BBD5F9 in style.css) become themed surfaces. */
+body.denthub-app .card.denthub-card-light {
+    background: linear-gradient(180deg, #13203A 0%, #101B2C 100%);
+    border: 1px solid var(--a-border);
+    border-left: 3px solid rgba(34, 211, 238, 0.55);
+    border-radius: var(--a-radius-lg);
+    box-shadow: var(--a-shadow);
+    color: var(--a-text);
+}
+
+body.denthub-app .card.denthub-card-light .card-title,
+body.denthub-app .card.denthub-card-light h4,
+body.denthub-app .card.denthub-card-light h5,
+body.denthub-app .card.denthub-card-light h6 {
+    color: #EEF4FC;
+}
+
+body.denthub-app .card.denthub-card-light .btn-info {
+    background-color: rgba(34, 211, 238, 0.16);
+    border-color: rgba(34, 211, 238, 0.45);
+    color: #A5F3FC;
+}
+
+body.denthub-app .card.denthub-card-light .btn-info:hover {
+    background-color: rgba(34, 211, 238, 0.26);
+    border-color: rgba(34, 211, 238, 0.65);
+    color: #E6FBFF;
+}
+
+/* List groups (dentist assigned services, patient detail lists). */
+body.denthub-app .list-group-item {
+    background-color: var(--a-surface);
+    border-color: var(--a-border);
+    color: #C9D6E7;
+    font-size: 0.88rem;
+}
+
+body.denthub-app .list-group-item-action:hover,
+body.denthub-app .list-group-item-action:focus {
+    background-color: rgba(34, 211, 238, 0.08);
+    color: #F2F7FD;
+}
+
+body.denthub-app .list-group-item.active {
+    background-color: rgba(7, 86, 181, 0.65);
+    border-color: rgba(34, 211, 238, 0.4);
+    color: #F3FAFF;
+}
+
+/* Weekly schedule table uses Bootstrap's light head class. */
+body.denthub-app .table-light,
+body.denthub-app .table > thead.table-light > tr > th {
+    background-color: rgba(11, 18, 32, 0.9) !important;
+    color: #8FA6C4 !important;
+    border-color: var(--a-border) !important;
+}
+
+/* Utility text colours used by dashboard tiles. */
+body.denthub-app .text-info { color: #67E8F9 !important; }
+body.denthub-app .text-secondary { color: var(--a-text-dim) !important; }
+body.denthub-app .text-body { color: var(--a-text) !important; }
+body.denthub-app .text-white-50 { color: rgba(226, 232, 240, 0.7) !important; }
+
+/* Calendar cells: keep the traffic-light meaning, tuned for a dark canvas. */
+body.denthub-app .denthub-calendar-day {
+    background-color: rgba(17, 28, 46, 0.55);
+    color: #CBD5E1;
+}
+
+body.denthub-app .cal-day-green { background-color: rgba(20, 184, 166, 0.22) !important; }
+body.denthub-app .cal-day-orange { background-color: rgba(251, 146, 60, 0.2) !important; }
+body.denthub-app .cal-day-red { background-color: rgba(239, 68, 68, 0.2) !important; }
+
+body.denthub-app .cal-day-has-schedule { background-color: rgba(20, 184, 166, 0.22) !important; }
+body.denthub-app .cal-day-no-schedule { background-color: rgba(251, 146, 60, 0.18) !important; }
+
+body.denthub-app .cal-day-blocked {
+    background-color: rgba(100, 116, 139, 0.26) !important;
+    color: #94A3B8 !important;
+}
+
+/* Public chrome reused by the signed-in booking pages. */
+body.denthub-app .navbar-public {
+    background-color: rgba(11, 18, 32, 0.92) !important;
+    border-bottom: 1px solid var(--a-border);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+}
+
+body.denthub-app .navbar-public .navbar-brand,
+body.denthub-app .navbar-public .nav-link {
+    color: #D8E4F3 !important;
+}
+
+body.denthub-app .navbar-public .nav-link:hover,
+body.denthub-app .navbar-public .nav-link.active {
+    color: var(--a-cyan) !important;
+}
+
+body.denthub-app .navbar-public .btn-nav-auth {
+    border-color: var(--a-border);
+    color: #D8E4F3;
+}
+
+body.denthub-app .navbar-public .btn-nav-auth:hover {
+    background-color: rgba(34, 211, 238, 0.1);
+    border-color: rgba(34, 211, 238, 0.35);
+    color: #F2F7FD;
+}
+
+body.denthub-app .navbar-public .navbar-toggler {
+    border-color: var(--a-border);
+}
+
+body.denthub-app .navbar-public .navbar-toggler-icon {
+    filter: invert(1) brightness(1.6);
+}
+
+body.denthub-app .denthub-footer {
+    background-color: #0E1729;
+    border-top: 1px solid var(--a-border);
+    color: #C9D6E7;
+}
+
+body.denthub-app .denthub-footer h5 {
+    color: #EEF4FC;
+    font-size: 1rem;
+}
+
+/* Generic section headings inside role pages. */
+body.denthub-app .card-body > h6.fw-semibold,
+body.denthub-app #dayDetails h6 {
+    color: #C6D4E6;
+}
+
+@media (max-width: 767.98px) {
+    body.denthub-app .card-body.p-5 {
+        padding: 1.25rem !important;
+    }
+
+    body.denthub-app .denthub-calendar-day {
+        min-height: 62px;
+        padding: 0.3rem 0.2rem;
+        font-size: 0.8rem;
+    }
+
+    body.denthub-app .denthub-card-light {
+        border-left-width: 2px;
+    }
+}
+
+@media print {
+    body.denthub-app .card.denthub-card-light,
+    body.denthub-app .list-group-item {
+        background: #FFFFFF !important;
+        color: #111827 !important;
+        border-color: #D1D5DB !important;
+    }
+
+    body.denthub-app .denthub-footer,
+    body.denthub-app .navbar-public {
+        display: none !important;
+    }
+}
+
+/* Bootstrap background utilities that would break contrast on the dark canvas. */
+body.denthub-app .bg-light,
+body.denthub-app .bg-white {
+    background-color: var(--a-surface-2) !important;
+    color: var(--a-text) !important;
+}
+
+body.denthub-app .border,
+body.denthub-app .border-top,
+body.denthub-app .border-bottom,
+body.denthub-app .border-start,
+body.denthub-app .border-end {
+    border-color: var(--a-border) !important;
 }

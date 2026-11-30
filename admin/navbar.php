@@ -86,7 +86,7 @@ if ($admin_initials === '') {
             <ul class="dropdown-menu dropdown-menu-dark">
                 <li><a class="dropdown-item" href="profile.php"><i class="bi bi-person me-2"></i> Profile</a></li>
                 <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item" href="../logout.php" data-admin-logout><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
+                <li><a class="dropdown-item" href="../logout.php" data-app-logout><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
             </ul>
         </div>
     </div>
@@ -138,124 +138,16 @@ if ($admin_initials === '') {
         <ul class="dropdown-menu dropdown-menu-dark">
             <li><a class="dropdown-item" href="profile.php"><i class="bi bi-person me-2"></i> Profile</a></li>
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="../logout.php" data-admin-logout><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
+            <li><a class="dropdown-item" href="../logout.php" data-app-logout><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
         </ul>
     </div>
 </aside>
-<!-- ================= Admin top bar: profile control + mobile toggle ================= -->
-<template id="dhAdminTopStartTemplate">
-    <button class="admin-sidebar-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarOffcanvas" aria-label="Toggle navigation">
-        <i class="bi bi-list"></i>
-    </button>
-</template>
-
-<template id="dhAdminTopEndTemplate">
-    <div class="dropdown admin-profile">
-        <button class="admin-profile-btn dropdown-toggle" type="button" id="adminProfileDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-            <span class="admin-avatar"><?php echo htmlspecialchars($admin_initials); ?></span>
-            <span class="admin-profile-meta">
-                <span class="admin-profile-name"><?php echo htmlspecialchars($admin_name); ?></span>
-                <span class="admin-profile-role"><?php echo htmlspecialchars($admin_role); ?></span>
-            </span>
-        </button>
-        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="adminProfileDropdown">
-            <li>
-                <div class="admin-profile-card">
-                    <span class="admin-profile-full-name"><?php echo htmlspecialchars($admin_name); ?></span>
-                    <?php if ($admin_email !== ''): ?>
-                        <span class="admin-profile-email"><?php echo htmlspecialchars($admin_email); ?></span>
-                    <?php endif; ?>
-                    <span class="admin-profile-badge"><?php echo htmlspecialchars($admin_role); ?></span>
-                </div>
-            </li>
-            <li><a class="dropdown-item" href="profile.php"><i class="bi bi-person me-2"></i> Profile</a></li>
-            <li><a class="dropdown-item" href="../logout.php" data-admin-logout><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
-        </ul>
-    </div>
-</template>
-
-<!-- Logout confirmation (uses the existing logout endpoint) -->
-<div class="modal fade" id="adminLogoutModal" tabindex="-1" aria-labelledby="adminLogoutModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="adminLogoutModalLabel"><i class="bi bi-box-arrow-right me-2"></i>Confirm logout</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                Are you sure you want to log out of Denthub?
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <a href="../logout.php" class="btn btn-danger">Logout</a>
-            </div>
-        </div>
-    </div>
-</div>
-
-<script>
-    /* Move the profile control and mobile menu button into the pinned page header. */
-    (function () {
-        var startTpl = document.getElementById('dhAdminTopStartTemplate');
-        var endTpl = document.getElementById('dhAdminTopEndTemplate');
-
-        function mount() {
-            var main = document.querySelector('main.denthub-main');
-            if (!main) return;
-            var head = main.querySelector('.denthub-page-head');
-            if (!head || head.dataset.dhAdminBar === '1') return;
-            head.dataset.dhAdminBar = '1';
-            if (startTpl && startTpl.content && startTpl.content.firstElementChild) {
-                head.insertBefore(startTpl.content.firstElementChild.cloneNode(true), head.firstChild);
-            }
-            if (endTpl && endTpl.content && endTpl.content.firstElementChild) {
-                head.appendChild(endTpl.content.firstElementChild.cloneNode(true));
-            }
-        }
-
-        function watch() {
-            var main = document.querySelector('main.denthub-main');
-            if (!main) return;
-            mount();
-            if (window.MutationObserver) {
-                var observer = new MutationObserver(mount);
-                observer.observe(main, { childList: true });
-                window.setTimeout(function () { observer.disconnect(); }, 4000);
-            }
-        }
-
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', watch);
-        } else {
-            watch();
-        }
-        window.addEventListener('load', mount);
-    })();
-
-    /* Ask before logging out. Without JS the link still logs out directly. */
-    document.addEventListener('click', function (e) {
-        var trigger = e.target.closest('[data-admin-logout]');
-        if (!trigger) return;
-        e.preventDefault();
-
-        var menu = trigger.closest('.dropdown-menu');
-        if (menu && menu.previousElementSibling && window.bootstrap && bootstrap.Dropdown) {
-            var dropdown = bootstrap.Dropdown.getInstance(menu.previousElementSibling);
-            if (dropdown) dropdown.hide();
-        }
-
-        var canvas = document.getElementById('sidebarOffcanvas');
-        if (canvas && window.bootstrap && bootstrap.Offcanvas) {
-            var offcanvas = bootstrap.Offcanvas.getInstance(canvas);
-            if (offcanvas) offcanvas.hide();
-        }
-
-        var modalEl = document.getElementById('adminLogoutModal');
-        if (!modalEl || !window.bootstrap) {
-            window.location.href = trigger.getAttribute('href');
-            return;
-        }
-        bootstrap.Modal.getOrCreateInstance(modalEl).show();
-    });
-</script>
+<!-- ================= Shared top bar (profile control + mobile toggle) ================= -->
+<?php
+$topbar_name         = $admin_name;
+$topbar_role         = $admin_role;
+$topbar_email        = $admin_email;
+$topbar_profile_href = 'profile.php';
+require __DIR__ . '/../includes/app-topbar.php';
+?>
 <script src="../assets/js/page-shell.js" defer></script>
