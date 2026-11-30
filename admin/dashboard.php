@@ -53,8 +53,9 @@ $defaultBranchId = count($branches) ? (int)$branches[0]['branch_id'] : 0;
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="../assets/css/admin-theme.css">
 </head>
-<body>
+<body class="admin-app">
     <?php include 'navbar.php'; ?>
 
     <main class="denthub-main">
@@ -274,12 +275,13 @@ $defaultBranchId = count($branches) ? (int)$branches[0]['branch_id'] : 0;
         });
 
         const statusColors = {
-            pending: '#ffc107',
-            confirmed: '#004AAD',
-            cancelled: '#DC3545',
-            no_show: '#fd7e14'
+            pending: '#FB923C',
+            confirmed: '#3B82F6',
+            cancelled: '#F87171',
+            no_show: '#A78BFA'
         };
         const chartFont = { family: "'Segoe UI', system-ui, sans-serif", size: 12 };
+        const chartInk = { text: '#94A3B8', grid: 'rgba(148, 163, 184, 0.14)' };
         let statusMixChart = null;
         let topServicesChart = null;
         let appointmentsChart = null;
@@ -288,10 +290,11 @@ $defaultBranchId = count($branches) ? (int)$branches[0]['branch_id'] : 0;
             return Object.assign({
                 responsive: true,
                 maintainAspectRatio: false,
+                color: chartInk.text,
                 plugins: {
                     legend: {
                         position: 'bottom',
-                        labels: { boxWidth: 12, padding: 12, font: chartFont }
+                        labels: { color: chartInk.text, boxWidth: 12, padding: 12, font: chartFont }
                     }
                 }
             }, extra || {});
@@ -316,7 +319,7 @@ $defaultBranchId = count($branches) ? (int)$branches[0]['branch_id'] : 0;
                     type: 'pie',
                     data: {
                         labels: mixLabels,
-                        datasets: [{ data: mixValues, backgroundColor: mixColors, borderWidth: 1, borderColor: '#fff' }]
+                        datasets: [{ data: mixValues, backgroundColor: mixColors, borderWidth: 1, borderColor: '#0F1A2B' }]
                     },
                     options: chartBaseOptions()
                 });
@@ -336,7 +339,7 @@ $defaultBranchId = count($branches) ? (int)$branches[0]['branch_id'] : 0;
                         datasets: [{
                             label: 'Appointments',
                             data: serviceValues,
-                            backgroundColor: '#004AAD',
+                            backgroundColor: '#0A6BD8',
                             borderRadius: 6,
                             maxBarThickness: 42
                         }]
@@ -344,8 +347,8 @@ $defaultBranchId = count($branches) ? (int)$branches[0]['branch_id'] : 0;
                     options: chartBaseOptions({
                         plugins: { legend: { display: false } },
                         scales: {
-                            x: { ticks: { font: chartFont, maxRotation: 40, minRotation: 0, autoSkip: false } },
-                            y: { beginAtZero: true, ticks: { precision: 0, font: chartFont }, grace: '8%' }
+                            x: { ticks: { font: chartFont, maxRotation: 40, minRotation: 0, autoSkip: false }, grid: { color: chartInk.grid } },
+                            y: { beginAtZero: true, ticks: { precision: 0, font: chartFont }, grace: '8%', grid: { color: chartInk.grid } }
                         }
                     })
                 });
@@ -380,8 +383,8 @@ $defaultBranchId = count($branches) ? (int)$branches[0]['branch_id'] : 0;
                     options: chartBaseOptions({
                         interaction: { mode: 'index', intersect: false },
                         scales: {
-                            x: { ticks: { font: chartFont, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 } },
-                            y: { beginAtZero: true, ticks: { precision: 0, font: chartFont }, grace: '8%' }
+                            x: { ticks: { font: chartFont, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 }, grid: { color: chartInk.grid } },
+                            y: { beginAtZero: true, ticks: { precision: 0, font: chartFont }, grace: '8%', grid: { color: chartInk.grid } }
                         }
                     })
                 });
