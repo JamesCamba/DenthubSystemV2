@@ -201,13 +201,29 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
             }
         }
 
+        // Calendar request handling: cancel superseded requests, skip re-fetching
+        // the month already on screen, and re-use a short-lived response.
+        const CALENDAR_CACHE_MS = 30000;
+        let calendarAbort = null;
+        let calendarCache = { key: '', at: 0, data: null };
+
         function loadCalendar() {
             const branchId = getBranchId();
             if (!branchId) return;
-            fetch(`../api/get-calendar-availability.php?role=dentist&branch_id=${branchId}&year=${currentYear}&month=${currentMonth}`)
+            const url = `../api/get-calendar-availability.php?role=dentist&branch_id=${branchId}&year=${currentYear}&month=${currentMonth}`;
+            if (calendarCache.data && calendarCache.key === url && (Date.now() - calendarCache.at) < CALENDAR_CACHE_MS) {
+                renderCalendar(calendarCache.data);
+                return;
+            }
+            if (calendarAbort) calendarAbort.abort();
+            const controller = new AbortController();
+            calendarAbort = controller;
+            fetch(url, { signal: controller.signal })
                 .then(r => r.json())
                 .then(data => {
+                    if (controller !== calendarAbort) return; // superseded request
                     if (!data.success) return;
+                    calendarCache = { key: url, at: Date.now(), data: data };
                     renderCalendar(data);
                 })
                 .catch(() => {});
@@ -345,6 +361,8 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
                 } else {
                     msg.classList.add('text-success');
                     msg.textContent = 'Schedule saved.';
+                    // Availability just changed: drop the cached month before reloading.
+                    calendarCache = { key: '', at: 0, data: null };
                     loadCalendar();
                 }
             })

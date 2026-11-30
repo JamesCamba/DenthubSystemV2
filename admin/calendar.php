@@ -138,13 +138,30 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
             }
         })();
 
+        // Calendar request handling: cancel superseded requests, skip re-fetching
+        // the month already on screen, and re-use a short-lived response.
+        const CALENDAR_CACHE_MS = 30000;
+        let calendarAbort = null;
+        let dayAbort = null;
+        let calendarCache = { key: '', at: 0, data: null };
+
         function loadCalendar() {
             const branchId = document.getElementById('calendarBranch').value || 0;
             if (!branchId) return;
-            fetch(`../api/get-calendar-availability.php?role=admin&branch_id=${branchId}&year=${currentYear}&month=${currentMonth}`)
+            const url = `../api/get-calendar-availability.php?role=admin&branch_id=${branchId}&year=${currentYear}&month=${currentMonth}`;
+            if (calendarCache.data && calendarCache.key === url && (Date.now() - calendarCache.at) < CALENDAR_CACHE_MS) {
+                renderCalendar(calendarCache.data);
+                return;
+            }
+            if (calendarAbort) calendarAbort.abort();
+            const controller = new AbortController();
+            calendarAbort = controller;
+            fetch(url, { signal: controller.signal })
                 .then(r => r.json())
                 .then(data => {
+                    if (controller !== calendarAbort) return; // superseded request
                     if (!data.success) return;
+                    calendarCache = { key: url, at: Date.now(), data: data };
                     renderCalendar(data);
                 })
                 .catch(() => {});
@@ -206,9 +223,13 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
             if (!branchId) return;
             const container = document.getElementById('dayDetails');
             container.innerHTML = '<p class="text-muted mb-0">Loading...</p>';
-            fetch(`../api/get-day-slots.php?role=admin&branch_id=${branchId}&date=${dateStr}`)
+            if (dayAbort) dayAbort.abort();
+            const controller = new AbortController();
+            dayAbort = controller;
+            fetch(`../api/get-day-slots.php?role=admin&branch_id=${branchId}&date=${dateStr}`, { signal: controller.signal })
                 .then(r => r.json())
                 .then(data => {
+                    if (controller !== dayAbort) return; // superseded request
                     if (!data.success) {
                         container.innerHTML = '<p class="text-muted mb-0">Unable to load slots.</p>';
                         return;
@@ -229,7 +250,9 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
                     });
                     container.innerHTML = html;
                 })
-                .catch(() => {
+                .catch(err => {
+                    if (err && err.name === 'AbortError') return;
+                    if (controller !== dayAbort) return;
                     container.innerHTML = '<p class="text-muted mb-0">Unable to load slots.</p>';
                 });
         }

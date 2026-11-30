@@ -31,6 +31,13 @@ RUN composer install --no-dev --optimize-autoloader
 # Expose port (Render/Railway sets PORT automatically)
 EXPOSE 8080
 
+# PHP_CLI_SERVER_WORKERS forks worker processes (PHP 7.4+, requires fork() so
+# Linux only - this image is Linux). Without it the built-in server handles one
+# request at a time: a single slow database-backed API call blocks every other
+# request, including static assets. 4 is enough for this app's traffic; lower it
+# if the Render instance has little memory.
+ENV PHP_CLI_SERVER_WORKERS=4
+
 # Start PHP built-in server (Render/Railway sets PORT env var)
 # Use server.php as router for proper URL handling
 CMD php -S 0.0.0.0:${PORT:-8080} -t . server.php

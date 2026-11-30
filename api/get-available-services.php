@@ -21,7 +21,6 @@ if ($branch_id <= 0) {
 }
 
 try {
-    ensureClinicBookingWindow();
     $db = getDB();
 
     $sql = "

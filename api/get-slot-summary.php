@@ -11,6 +11,10 @@ require_once __DIR__ . '/../includes/auth.php';
 
 header('Content-Type: application/json');
 
+// Read-only endpoint: release the session lock so parallel requests from the
+// same browser are no longer serialized behind each other.
+session_write_close();
+
 $role = $_GET['role'] ?? '';
 $branch_id = isset($_GET['branch_id']) ? (int)$_GET['branch_id'] : 0;
 
@@ -31,11 +35,13 @@ try {
         $res = $db->query($sql);
         while ($row = $res->fetch_assoc()) {
             $bid = (int)$row['branch_id'];
+            // Counts for today + tomorrow come from one query, not one per date.
+            $dayCounts = getAvailableSlotCountsForDates([$today, $tomorrow], $bid);
             $branches[] = [
                 'branch_id' => $bid,
                 'branch_name' => $row['branch_name'],
-                'today' => getAvailableSlotCountForDateAndBranch($today, $bid),
-                'tomorrow' => getAvailableSlotCountForDateAndBranch($tomorrow, $bid),
+                'today' => $dayCounts[$today],
+                'tomorrow' => $dayCounts[$tomorrow],
             ];
         }
     } elseif ($role === 'dentist') {
@@ -51,11 +57,13 @@ try {
         if ($dent) {
             $bid = (int)$dent['branch_id'];
             $did = (int)$dent['dentist_id'];
+            // Counts for today + tomorrow come from one query, not one per date.
+            $dayCounts = getAvailableSlotCountsForDates([$today, $tomorrow], $bid, $did);
             $branches[] = [
                 'branch_id' => $bid,
                 'branch_name' => '',
-                'today' => getAvailableSlotCountForDateAndBranch($today, $bid, $did),
-                'tomorrow' => getAvailableSlotCountForDateAndBranch($tomorrow, $bid, $did),
+                'today' => $dayCounts[$today],
+                'tomorrow' => $dayCounts[$tomorrow],
             ];
         }
     } elseif ($role === 'patient') {
@@ -69,11 +77,13 @@ try {
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc();
         if ($row) {
+            // Counts for today + tomorrow come from one query, not one per date.
+            $dayCounts = getAvailableSlotCountsForDates([$today, $tomorrow], $branch_id);
             $branches[] = [
                 'branch_id' => $branch_id,
                 'branch_name' => $row['branch_name'],
-                'today' => getAvailableSlotCountForDateAndBranch($today, $branch_id),
-                'tomorrow' => getAvailableSlotCountForDateAndBranch($tomorrow, $branch_id),
+                'today' => $dayCounts[$today],
+                'tomorrow' => $dayCounts[$tomorrow],
             ];
         }
     } else {

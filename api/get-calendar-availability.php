@@ -10,6 +10,10 @@ require_once __DIR__ . '/../includes/auth.php';
 
 header('Content-Type: application/json');
 
+// Read-only endpoint: release the session lock so parallel requests from the
+// same browser are no longer serialized behind each other.
+session_write_close();
+
 $branch_id = isset($_GET['branch_id']) ? (int)$_GET['branch_id'] : 0;
 $role = $_GET['role'] ?? '';
 $year = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');

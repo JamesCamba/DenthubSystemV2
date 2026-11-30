@@ -298,6 +298,14 @@ function logActivity($action_type, $details = '', $actor_user_id = null, $actor_
 }
 
 // Clinic bookable window: Monday–Sunday 10:00–18:00, 30-minute starts, last slot 17:30.
+//
+// This initializes/repairs time_slots, clinic_operating_hours and the default
+// dentist_schedules template. Dentist schedules are only seeded for a dentist with
+// no rows at all, so a day/schedule that was switched off is never re-enabled.
+// It executes five write statements, so it must never run on a read-only page:
+// doing that turned every calendar/slot request into a write transaction against
+// the database. It is now invoked only by the maintenance entry point
+// cron/clinic-maintenance.php (re-runnable by hand at any time).
 function ensureClinicBookingWindow() {
     static $done = false;
     if ($done) {
@@ -333,15 +341,19 @@ function ensureClinicBookingWindow() {
             close_time = EXCLUDED.close_time,
             updated_at = CURRENT_TIMESTAMP
     ");
-    // Legacy weekday template was 09:00–17:00 (last slot 16:30). Align it to 10:00–18:00.
+    // Legacy weekday template was 09:00–17:00 (last slot 16:30). Align its hours to
+    // 10:00–18:00, but never touch is_available: a day the dentist deliberately
+    // turned off must stay off after the migration.
     $db->query("
         UPDATE dentist_schedules
         SET start_time = TIME '10:00:00',
-            end_time = TIME '18:00:00',
-            is_available = TRUE
+            end_time = TIME '18:00:00'
         WHERE start_time = TIME '09:00:00'
           AND end_time = TIME '17:00:00'
     ");
+    // Seed the default weekly template only for dentists that have no schedule rows
+    // at all. A missing single day is the dentist's day off (dentist/schedule.php
+    // deletes the rows for unchecked days), so it must not be re-created here.
     $db->query("
         INSERT INTO dentist_schedules (dentist_id, day_of_week, start_time, end_time, is_available)
         SELECT d.dentist_id, dow.day_of_week, TIME '10:00:00', TIME '18:00:00', TRUE
@@ -352,14 +364,22 @@ function ensureClinicBookingWindow() {
               SELECT 1
               FROM dentist_schedules ds
               WHERE ds.dentist_id = d.dentist_id
-                AND ds.day_of_week = dow.day_of_week
           )
     ");
+
+    return true;
 }
 
 // Fetch clinic operating hours for a branch (falls back to system defaults if not configured)
 function getClinicOperatingHours($branch_id) {
-    ensureClinicBookingWindow();
+    // Memoized per request: availability pages resolve the same branch hours
+    // several times (calendar, day slots, slot counts). No writes here anymore.
+    static $cache = [];
+    $branch_id = (int)$branch_id;
+    if (isset($cache[$branch_id])) {
+        return $cache[$branch_id];
+    }
+
     $db = getDB();
     $stmt = $db->prepare("SELECT open_time, close_time FROM clinic_operating_hours WHERE branch_id = ?");
     $stmt->bind_param("i", $branch_id);
@@ -378,23 +398,31 @@ function getClinicOperatingHours($branch_id) {
             $open = $defaultOpen;
             $close = $defaultClose;
         }
-        return [$open, $close];
+        $cache[$branch_id] = [$open, $close];
+        return $cache[$branch_id];
     }
 
-    return [$defaultOpen, $defaultClose];
+    $cache[$branch_id] = [$defaultOpen, $defaultClose];
+    return $cache[$branch_id];
 }
 
 function dentistIsAssignedToBranch($dentist_id, $branch_id) {
+    static $cache = [];
     $dentist_id = (int)$dentist_id;
     $branch_id = (int)$branch_id;
     if ($dentist_id <= 0 || $branch_id <= 0) {
         return false;
     }
+    $key = $dentist_id . '|' . $branch_id;
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
     $db = getDB();
     $stmt = $db->prepare("SELECT 1 FROM dentists WHERE dentist_id = ? AND branch_id = ? AND is_active = TRUE LIMIT 1");
     $stmt->bind_param("ii", $dentist_id, $branch_id);
     $stmt->execute();
-    return $stmt->get_result()->num_rows > 0;
+    $cache[$key] = $stmt->get_result()->num_rows > 0;
+    return $cache[$key];
 }
 
 function denthubPagination($page, $totalPages, array $query = [], $pageParam = 'page', $id = '') {
@@ -563,27 +591,91 @@ function getAvailableTimeSlots($date, $dentist_id = null, $service_id = null, $b
     return $availableSlots;
 }
 
-// Check if date is blocked
-function isDateBlocked($date, $branch_id = 1) {
+/**
+ * Per-request cache of blocked-date lookups, shared by isDateBlocked() and
+ * getBlockReason() so asking for both costs one query instead of two.
+ */
+function &blockedDateCache() {
+    static $cache = [];
+    return $cache;
+}
+
+/**
+ * Batch-load blocked dates for a branch in one query and seed the cache above.
+ * Purely an optimization: getBlockedDateInfo() still answers on a cache miss.
+ */
+function primeBlockedDateCache(array $dates, $branch_id = 1) {
+    $branch_id = (int)$branch_id;
+    $cache = &blockedDateCache();
+    $missing = [];
+    foreach ($dates as $date) {
+        $date = (string)$date;
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            continue;
+        }
+        if (!array_key_exists($date . '|' . $branch_id, $cache)) {
+            $missing[$date] = $date;
+        }
+    }
+    if (empty($missing)) {
+        return;
+    }
+
     $db = getDB();
-    // PostgreSQL: is_active is a boolean
-    $stmt = $db->prepare("SELECT COUNT(*) as count FROM blocked_dates WHERE block_date = ? AND branch_id = ? AND is_active = TRUE");
+    $stmt = $db->prepare("SELECT block_date, reason FROM blocked_dates WHERE branch_id = ? AND is_active = TRUE AND block_date = ANY(?::date[])");
+    $datesLiteral = '{' . implode(',', $missing) . '}';
+    $stmt->bind_param("is", $branch_id, $datesLiteral);
+    $stmt->execute();
+    $res = $stmt->get_result();
+
+    $found = [];
+    while ($row = $res->fetch_assoc()) {
+        $found[substr((string)$row['block_date'], 0, 10)] = $row['reason'] ?? '';
+    }
+    foreach ($missing as $date) {
+        $cache[$date . '|' . $branch_id] = array_key_exists($date, $found)
+            ? ['blocked' => true, 'reason' => $found[$date]]
+            : ['blocked' => false, 'reason' => ''];
+    }
+}
+
+/**
+ * Blocked flag + reason for a date/branch in one lookup (memoized per request).
+ *
+ * @return array{blocked: bool, reason: string}
+ */
+function getBlockedDateInfo($date, $branch_id = 1) {
+    $branch_id = (int)$branch_id;
+    $cache = &blockedDateCache();
+    $key = $date . '|' . $branch_id;
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+
+    $db = getDB();
+    $stmt = $db->prepare("SELECT reason FROM blocked_dates WHERE block_date = ? AND branch_id = ? AND is_active = TRUE LIMIT 1");
     $stmt->bind_param("si", $date, $branch_id);
     $stmt->execute();
-    $result = $stmt->get_result()->fetch_assoc();
-    return $result['count'] > 0;
+    $row = $stmt->get_result()->fetch_assoc();
+
+    $cache[$key] = $row
+        ? ['blocked' => true, 'reason' => $row['reason'] ?? '']
+        : ['blocked' => false, 'reason' => ''];
+    return $cache[$key];
+}
+
+// Check if date is blocked
+function isDateBlocked($date, $branch_id = 1) {
+    $info = getBlockedDateInfo($date, $branch_id);
+    return $info['blocked'];
 }
 
 /**
  * Optional helper: get block reason for a date/branch (used for calendar tooltips).
  */
 function getBlockReason($date, $branch_id = 1) {
-    $db = getDB();
-    $stmt = $db->prepare("SELECT reason FROM blocked_dates WHERE block_date = ? AND branch_id = ? AND is_active = TRUE LIMIT 1");
-    $stmt->bind_param("si", $date, $branch_id);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    return $row['reason'] ?? '';
+    $info = getBlockedDateInfo($date, $branch_id);
+    return $info['reason'];
 }
 
 /**
@@ -596,19 +688,61 @@ function getBlockReason($date, $branch_id = 1) {
  * When $dentist_id is provided, only that dentist's slots are counted.
  */
 function getAvailableSlotCountForDateAndBranch($date, $branch_id, $dentist_id = null) {
-    $db = getDB();
+    // Memoized per request; the work is done by getAvailableSlotCountsForDates().
+    static $cache = [];
+    $key = $date . '|' . (int)$branch_id . '|' . ($dentist_id === null ? 'all' : (int)$dentist_id);
+    if (!array_key_exists($key, $cache)) {
+        $counts = getAvailableSlotCountsForDates([$date], $branch_id, $dentist_id);
+        $cache[$key] = (int)($counts[$date] ?? 0);
+    }
+    return $cache[$key];
+}
 
-    if (isDateBlocked($date, $branch_id)) {
-        return 0;
+/**
+ * Available slot counts for several dates of one branch (and optional dentist)
+ * in a single query. The counting rules are identical to
+ * getAvailableSlotCountForDateAndBranch(); blocked dates count as 0.
+ *
+ * @param string[] $dates YYYY-MM-DD
+ * @return array<string,int> date => count
+ */
+function getAvailableSlotCountsForDates(array $dates, $branch_id, $dentist_id = null) {
+    $branch_id = (int)$branch_id;
+
+    $normalized = [];
+    foreach ($dates as $date) {
+        $date = (string)$date;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $normalized[$date] = $date;
+        }
+    }
+    if (empty($normalized)) {
+        return [];
+    }
+
+    // One query for all requested dates; blocked dates resolve to 0 below.
+    primeBlockedDateCache($normalized, $branch_id);
+
+    $counts = [];
+    $openDates = [];
+    foreach ($normalized as $date) {
+        $counts[$date] = 0;
+        if (!isDateBlocked($date, $branch_id)) {
+            $openDates[] = $date;
+        }
+    }
+    if (empty($openDates)) {
+        return $counts;
     }
 
     // Resolve clinic operating hours once (with PHP fallback defaults).
     [$open_time, $close_time] = getClinicOperatingHours($branch_id);
 
-    // Count distinct (dentist, slot_time) pairs that are inside each doctor's working window
-    // and not already booked. Let PostgreSQL handle the heavy lifting with a set-based query.
     $sql = "
-        WITH active_dentists AS (
+        WITH dates AS (
+            SELECT unnest(?::date[]) AS d
+        ),
+        active_dentists AS (
             SELECT d.dentist_id
             FROM dentists d
             JOIN users u ON u.user_id = d.user_id
@@ -617,8 +751,8 @@ function getAvailableSlotCountForDateAndBranch($date, $branch_id, $dentist_id = 
               AND d.branch_id = ?
     ";
 
-    $params = [$branch_id];
-    $types  = "i";
+    $params = ['{' . implode(',', $openDates) . '}', $branch_id];
+    $types  = "si";
 
     if ($dentist_id !== null) {
         $sql .= " AND d.dentist_id = ? ";
@@ -631,6 +765,7 @@ function getAvailableSlotCountForDateAndBranch($date, $branch_id, $dentist_id = 
         windows AS (
             SELECT
                 ad.dentist_id,
+                dates.d AS appointment_date,
                 GREATEST(
                     COALESCE(ms.start_time, ds.start_time, TIME '10:00:00'),
                     GREATEST(?::time, TIME '10:00:00')
@@ -640,47 +775,59 @@ function getAvailableSlotCountForDateAndBranch($date, $branch_id, $dentist_id = 
                     LEAST(?::time, TIME '18:00:00')
                 ) AS end_time
             FROM active_dentists ad
+            CROSS JOIN dates
             LEFT JOIN doctor_monthly_schedules ms
               ON ms.doctor_id = ad.dentist_id
-             AND ms.schedule_date = ?
+             AND ms.schedule_date = dates.d
              AND ms.branch_id = ?
             LEFT JOIN dentist_schedules ds
               ON ds.dentist_id = ad.dentist_id
-             AND ds.day_of_week = EXTRACT(DOW FROM ?::date)
+             AND ds.day_of_week = EXTRACT(DOW FROM dates.d)
              AND ds.is_available = TRUE
+        ),
+        counted AS (
+            SELECT w.appointment_date, COUNT(*) AS slots_count
+            FROM time_slots ts
+            JOIN windows w
+              ON ts.slot_time >= w.start_time
+             AND ts.slot_time <  w.end_time
+            WHERE ts.is_active = TRUE
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM appointments a
+                    WHERE a.appointment_date = w.appointment_date
+                      AND a.appointment_time = ts.slot_time
+                      AND a.branch_id = ?
+                      AND a.status IN ('pending', 'confirmed')
+                      AND a.dentist_id = w.dentist_id
+              )
+            GROUP BY w.appointment_date
         )
-        SELECT COUNT(*) AS slots_count
-        FROM time_slots ts
-        JOIN windows w
-          ON ts.slot_time >= w.start_time
-         AND ts.slot_time <  w.end_time
-        WHERE ts.is_active = TRUE
-          AND NOT EXISTS (
-                SELECT 1
-                FROM appointments a
-                WHERE a.appointment_date = ?
-                  AND a.appointment_time = ts.slot_time
-                  AND a.branch_id = ?
-                  AND a.status IN ('pending', 'confirmed')
-                  AND a.dentist_id = w.dentist_id
-          )
+        SELECT dates.d AS appointment_date, COALESCE(c.slots_count, 0) AS slots_count
+        FROM dates
+        LEFT JOIN counted c ON c.appointment_date = dates.d
     ";
 
     $params[] = $open_time;   // GREATEST(open_time, '10:00')
     $params[] = $close_time;  // LEAST(close_time, '18:00')
-    $params[] = $date;        // monthly schedule date
     $params[] = $branch_id;   // monthly schedule branch
-    $params[] = $date;        // day of week
-    $params[] = $date;        // appointment date
     $params[] = $branch_id;   // appointment branch
-    $types   .= "sssissi";
+    $types   .= "ssii";
 
+    $db = getDB();
     $stmt = $db->prepare($sql);
     $stmt->bind_param($types, ...$params);
     $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
+    $res = $stmt->get_result();
 
-    return (int)($row['slots_count'] ?? 0);
+    while ($row = $res->fetch_assoc()) {
+        $date = substr((string)$row['appointment_date'], 0, 10);
+        if (array_key_exists($date, $counts)) {
+            $counts[$date] = (int)($row['slots_count'] ?? 0);
+        }
+    }
+
+    return $counts;
 }
 
 // Get services list
