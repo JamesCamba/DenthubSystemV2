@@ -27,6 +27,18 @@ $branchId = $dent ? (int)$dent['branch_id'] : (count($branches) ? (int)$branches
 
 $year = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
 $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
+
+// Shared calendar configuration. The dentist sees only their own appointments;
+// that scope is enforced by api/get-calendar-appointments.php from the session.
+$calendarRole = 'dentist';
+$calendarSelectedBranch = $branchId;
+$calendarToday = date('Y-m-d');
+$calendarInitialDate = (isset($_GET['year']) || isset($_GET['month']))
+    ? sprintf('%04d-%02d-01', $year, $month)
+    : $calendarToday;
+$calendarMinDate = '2026-02-01';
+$calendarMaxDate = date('Y-m-t', strtotime('+6 months'));
+$calendarOpenUrl = 'view-appointment.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -60,252 +72,11 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
     <main class="denthub-main">
         <div class="container-fluid py-4">
             <h1 class="denthub-page-title mb-3"><i class="bi bi-calendar3 me-2"></i> Calendar</h1>
-
-            <div class="row g-3 mb-3 align-items-end">
-                <div class="col-md-4">
-                    <label class="form-label">Branch</label>
-                    <select class="form-select" id="calendarBranch">
-                        <?php foreach ($branches as $b): ?>
-                            <option value="<?php echo (int)$b['branch_id']; ?>" <?php echo $branchId === (int)$b['branch_id'] ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars($b['branch_name']); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Month</label>
-                    <div class="d-flex align-items-center">
-                        <button class="btn btn-outline-secondary me-2" id="prevMonthBtn"><i class="bi bi-chevron-left"></i></button>
-                        <div id="monthLabel" class="fw-semibold"></div>
-                        <button class="btn btn-outline-secondary ms-2" id="nextMonthBtn"><i class="bi bi-chevron-right"></i></button>
-                    </div>
-                </div>
-                <div class="col-md-4 text-md-end">
-                    <div class="small">
-                        <span class="badge bg-success me-1">&nbsp;</span> ≥10 slots
-                        <span class="badge bg-warning text-dark ms-2 me-1">&nbsp;</span> 3–9 slots
-                        <span class="badge bg-danger ms-2 me-1">&nbsp;</span> ≤2 slots
-                        <span class="badge bg-secondary ms-2 me-1">&nbsp;</span> Blocked
-                    </div>
-                </div>
-            </div>
-
-            <div class="card mb-3">
-                <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table table-bordered mb-0 text-center align-middle" id="calendarTable">
-                            <thead>
-                                <tr>
-                                    <th>Sun</th>
-                                    <th>Mon</th>
-                                    <th>Tue</th>
-                                    <th>Wed</th>
-                                    <th>Thu</th>
-                                    <th>Fri</th>
-                                    <th>Sat</th>
-                                </tr>
-                            </thead>
-                            <tbody id="calendarBody">
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="mb-0"><i class="bi bi-clock me-2"></i>Day Details</h5>
-                </div>
-                <div class="card-body" id="dayDetails">
-                    <p class="text-muted mb-0">Click a date in the calendar to see your available slots.</p>
-                </div>
-            </div>
+            <?php include '../includes/calendar-appointments-ui.php'; ?>
         </div>
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        function getBranchId() {
-            const sel = document.getElementById('calendarBranch');
-            return sel ? parseInt(sel.value || '0', 10) || 0 : 0;
-        }
-        let currentYear = <?php echo (int)$year; ?>;
-        let currentMonth = <?php echo (int)$month; ?>;
-        const minYear = 2026;
-        const minMonth = 2;
-        (function clampInitialMonth() {
-            if (currentYear < minYear || (currentYear === minYear && currentMonth < minMonth)) {
-                currentYear = minYear;
-                currentMonth = minMonth;
-            }
-            const today = new Date();
-            const maxDate = new Date(today.getFullYear(), today.getMonth() + 6, 1);
-            const maxYear = maxDate.getFullYear();
-            const maxMonth = maxDate.getMonth() + 1;
-            if (currentYear > maxYear || (currentYear === maxYear && currentMonth > maxMonth)) {
-                currentYear = maxYear;
-                currentMonth = maxMonth;
-            }
-        })();
-
-        // Calendar request handling: cancel superseded requests, skip re-fetching
-        // the month already on screen, and re-use a short-lived response.
-        const CALENDAR_CACHE_MS = 30000;
-        let calendarAbort = null;
-        let dayAbort = null;
-        let calendarCache = { key: '', at: 0, data: null };
-
-        function loadCalendar() {
-            const branchId = getBranchId();
-            if (!branchId) return;
-            const url = `../api/get-calendar-availability.php?role=dentist&branch_id=${branchId}&year=${currentYear}&month=${currentMonth}`;
-            if (calendarCache.data && calendarCache.key === url && (Date.now() - calendarCache.at) < CALENDAR_CACHE_MS) {
-                renderCalendar(calendarCache.data);
-                return;
-            }
-            if (calendarAbort) calendarAbort.abort();
-            const controller = new AbortController();
-            calendarAbort = controller;
-            fetch(url, { signal: controller.signal })
-                .then(r => r.json())
-                .then(data => {
-                    if (controller !== calendarAbort) return; // superseded request
-                    if (!data.success) return;
-                    calendarCache = { key: url, at: Date.now(), data: data };
-                    renderCalendar(data);
-                })
-                .catch(() => {});
-        }
-
-        function renderCalendar(data) {
-            const body = document.getElementById('calendarBody');
-            body.innerHTML = '';
-            const year = data.year;
-            const month = data.month;
-            const firstDay = new Date(year, month - 1, 1);
-            const startWeekDay = firstDay.getDay();
-            const daysInMonth = new Date(year, month, 0).getDate();
-            const dayMap = {};
-            data.days.forEach(d => { dayMap[d.date] = d; });
-
-            const monthLabel = new Date(year, month - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
-            document.getElementById('monthLabel').textContent = monthLabel;
-
-            let day = 1;
-            for (let week = 0; week < 6; week++) {
-                const tr = document.createElement('tr');
-                for (let dow = 0; dow < 7; dow++) {
-                    const td = document.createElement('td');
-                    td.className = 'denthub-calendar-day';
-                    if (week === 0 && dow < startWeekDay || day > daysInMonth) {
-                        td.innerHTML = '&nbsp;';
-                    } else {
-                        const dateStr = `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-                        const info = dayMap[dateStr] || { slots: 0, blocked: false };
-                        let cls = '';
-                        if (info.blocked) {
-                            cls = 'cal-day-blocked';
-                        } else if (info.slots >= 10) {
-                            cls = 'cal-day-green';
-                        } else if (info.slots >= 3) {
-                            cls = 'cal-day-orange';
-                        } else {
-                            cls = 'cal-day-red';
-                        }
-                        td.classList.add(cls);
-                        td.dataset.date = dateStr;
-                        td.innerHTML = `<div class="fw-semibold">${day}</div><small>${info.blocked ? 'Blocked' : (info.slots + ' slots')}</small>`;
-                        if (info.blocked && info.reason) {
-                            td.title = info.reason;
-                        }
-                        td.addEventListener('click', () => loadDayDetails(dateStr));
-                        day++;
-                    }
-                    tr.appendChild(td);
-                }
-                body.appendChild(tr);
-                if (day > daysInMonth) break;
-            }
-        }
-
-        function loadDayDetails(dateStr) {
-            const branchId = getBranchId();
-            if (!branchId) return;
-            const container = document.getElementById('dayDetails');
-            container.innerHTML = '<p class="text-muted mb-0">Loading...</p>';
-            if (dayAbort) dayAbort.abort();
-            const controller = new AbortController();
-            dayAbort = controller;
-            fetch(`../api/get-day-slots.php?role=dentist&branch_id=${branchId}&date=${dateStr}`, { signal: controller.signal })
-                .then(r => r.json())
-                .then(data => {
-                    if (controller !== dayAbort) return; // superseded request
-                    if (!data.success) {
-                        container.innerHTML = '<p class="text-muted mb-0">Unable to load slots.</p>';
-                        return;
-                    }
-                    if (data.blocked) {
-                        container.innerHTML = `<p class="text-muted mb-0">This date is blocked. ${data.reason ? 'Reason: ' + data.reason : ''}</p>`;
-                        return;
-                    }
-                    if (!data.dentists.length) {
-                        container.innerHTML = '<p class="text-muted mb-0">No available slots for this date.</p>';
-                        return;
-                    }
-                    let html = `<h6 class="fw-semibold mb-3">Your available slots for ${dateStr}</h6>`;
-                    data.dentists.forEach(d => {
-                        html += `<div class="mb-2"><strong>${d.name}</strong><br>`;
-                        html += d.slots.map(s => `<span class="badge bg-light text-dark me-1 mb-1">${s.display}</span>`).join(' ');
-                        html += '</div>';
-                    });
-                    container.innerHTML = html;
-                })
-                .catch(err => {
-                    if (err && err.name === 'AbortError') return;
-                    if (controller !== dayAbort) return;
-                    container.innerHTML = '<p class="text-muted mb-0">Unable to load slots.</p>';
-                });
-        }
-
-        document.getElementById('calendarBranch').addEventListener('change', () => {
-            loadCalendar();
-        });
-
-        document.getElementById('prevMonthBtn').addEventListener('click', () => {
-            let y = currentYear;
-            let m = currentMonth - 1;
-            if (m < 1) {
-                m = 12;
-                y--;
-            }
-            if (y < minYear || (y === minYear && m < minMonth)) {
-                return;
-            }
-            currentYear = y;
-            currentMonth = m;
-            loadCalendar();
-        });
-        document.getElementById('nextMonthBtn').addEventListener('click', () => {
-            const today = new Date();
-            const maxDate = new Date(today.getFullYear(), today.getMonth() + 6, 1);
-            const maxYear = maxDate.getFullYear();
-            const maxMonth = maxDate.getMonth() + 1;
-            let y = currentYear;
-            let m = currentMonth + 1;
-            if (m > 12) {
-                m = 1;
-                y++;
-            }
-            if (y > maxYear || (y === maxYear && m > maxMonth)) {
-                return;
-            }
-            currentYear = y;
-            currentMonth = m;
-            loadCalendar();
-        });
-
-        loadCalendar();
-    </script>
+    <script src="../assets/js/appointment-calendar.js"></script>
 </body>
 </html>
-
