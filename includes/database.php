@@ -156,7 +156,15 @@ class MySQLiCompatibleConnection {
             $stmt = $this->pdo->query($sql);
             return new MySQLiCompatibleResult($stmt);
         } catch (PDOException $e) {
-            // Return empty result on error
+            // Compatibility layer: callers expect an empty result instead of an
+            // exception, but a failure must never disappear silently - the
+            // server has already aborted the surrounding transaction, so the
+            // next statement fails for an unrelated-looking reason.
+            error_log(
+                'Database query failed: sqlstate=' . ($e->errorInfo[0] ?? 'n/a')
+                . ' detail=' . ($e->errorInfo[2] ?? $e->getMessage())
+                . ' sql=' . preg_replace('/\s+/', ' ', $sql)
+            );
             return new MySQLiCompatibleResult([]);
         }
     }

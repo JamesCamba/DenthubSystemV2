@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'You have multiple recent no-shows. Please call the clinic to book a new appointment.';
         } elseif (empty($error) && isDateBlocked($appointment_date, $branch_id)) {
             $error = 'Selected date is not available.';
-        } elseif (empty($error) && !dentistIsAssignedToBranch($dentist_id, $branch_id)) {
+        } elseif (empty($error) && $dentist_id !== null && !dentistIsAssignedToBranch($dentist_id, $branch_id)) {
             $error = 'That dentist is not assigned to the selected branch.';
         } elseif (empty($error)) {
             // Atomic create: validates the window again, locks the dentist/day and
@@ -108,13 +108,21 @@ $maxDate = $minDate->modify('+6 months');
     <?php echo denthubFaviconTags(); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Book Appointment - <?php echo APP_NAME; ?></title>
+    <!-- Google Fonts (same families as the homepage) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <!-- Homepage shell styles (shared header + footer) -->
+    <link rel="stylesheet" href="assets/css/landing-modern.css">
     <link rel="stylesheet" href="assets/css/style.css">
     <link rel="stylesheet" href="assets/css/denthub-theme.css">
+    <!-- Keeps the shared header/footer identical to the homepage on this theme -->
+    <link rel="stylesheet" href="assets/css/site-shell.css">
 </head>
 <body class="denthub-app">
-    <?php $nav_active = 'book'; require_once 'includes/nav-public.php'; ?>
+    <?php require __DIR__ . '/includes/site-header.php'; ?>
 
     <div class="container py-5">
         <div class="row justify-content-center">
@@ -215,27 +223,10 @@ $maxDate = $minDate->modify('+6 months');
         </div>
     </div>
 
-    <footer class="denthub-footer py-4 mt-auto">
-        <div class="container">
-            <div class="row">
-                <div class="col-md-4">
-                    <h5><?php echo APP_NAME; ?></h5>
-                    <p>Quality dental care for you and your family.</p>
-                </div>
-                <div class="col-md-4">
-                    <h5>Quick Links</h5>
-                    <ul class="list-unstyled">
-                        <li><a href="services.php">Services</a></li>
-                        <li><a href="contact.php">Contact</a></li>
-                    </ul>
-                </div>
-            </div>
-            <hr class="my-3 opacity-25">
-            <p class="text-center mb-0 small">&copy; <?php echo date('Y'); ?> <?php echo APP_NAME; ?>.</p>
-        </div>
-    </footer>
+    <?php require __DIR__ . '/includes/site-footer.php'; ?>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/js/landing-modern.js"></script>
     <script>
         const HAS_UPCOMING_APPOINTMENT = <?php echo isPatientLoggedIn() ? ($hasUpcomingAppointment ? 'true' : 'false') : 'false'; ?>;
 

@@ -147,6 +147,24 @@ function validateBookingRequest(array $input): array
 }
 
 /**
+ * Next appointment number, read with a plain PDO statement.
+ *
+ * Deliberately not generateAppointmentNumber(): that helper goes through the
+ * MySQLi compatibility layer, which swallows query errors and returns an
+ * empty result. Inside an open transaction a swallowed failure leaves the
+ * transaction aborted, so the INSERT that follows fails with 25P02 and the
+ * patient only ever sees a generic message.
+ */
+function nextAppointmentNumber(PDO $pdo): string
+{
+    $row = $pdo->query(
+        "SELECT COALESCE(MAX(CAST(SUBSTRING(appointment_number FROM 4) AS INTEGER)), 0) + 1 AS next_num FROM appointments"
+    )->fetch(PDO::FETCH_ASSOC);
+
+    return 'APT' . str_pad((string)(int)($row['next_num'] ?? 1), 6, '0', STR_PAD_LEFT);
+}
+
+/**
  * Create an appointment atomically.
  *
  * @param array $data patient_id, service_id, branch_id, dentist_id, date, time,
@@ -218,7 +236,7 @@ function createAppointmentAtomic(array $data): array
             return ['ok' => false, 'appointment_id' => 0, 'error' => 'That time slot was just booked. Please choose another time.', 'appointment_number' => null, 'duplicate' => true];
         }
 
-        $number = generateAppointmentNumber();
+        $number = nextAppointmentNumber($pdo);
         $insert = $pdo->prepare(
             "INSERT INTO appointments
                 (appointment_number, patient_id, dentist_id, service_id, branch_id,
@@ -237,13 +255,50 @@ function createAppointmentAtomic(array $data): array
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        // 23P01 = exclusion constraint violation, 23505 = unique violation
-        $state = $e instanceof PDOException ? ($e->errorInfo[0] ?? '') : '';
-        if ($state === '23P01' || $state === '23505') {
+
+        // 23P01 = exclusion constraint (absolute-timestamp overlap guard),
+        // 23505 = unique index. A 23505 on appointment_number is not a slot
+        // conflict, so the constraint detail decides the message.
+        $state = $e instanceof PDOException ? (string)($e->errorInfo[0] ?? '') : '';
+        $detail = $e instanceof PDOException ? (string)($e->errorInfo[2] ?? $e->getMessage()) : $e->getMessage();
+        $isSlotConflict = $state === '23P01'
+            || ($state === '23505' && stripos($detail, 'appointment_number') === false);
+
+        if ($isSlotConflict) {
+            error_log(sprintf('createAppointmentAtomic conflict: sqlstate=%s detail=%s', $state, $detail));
             return ['ok' => false, 'appointment_id' => 0, 'error' => 'That time slot was just booked. Please choose another time.', 'appointment_number' => null, 'duplicate' => true];
         }
-        error_log('createAppointmentAtomic failed: ' . $e->getMessage());
-        return ['ok' => false, 'appointment_id' => 0, 'error' => 'We could not complete the appointment. Please try again.', 'appointment_number' => null, 'duplicate' => false];
+
+        // Everything else is a real failure: keep the full detail (SQLSTATE,
+        // driver message and the booking context) in the server log, and give
+        // the patient a safe message that matches what they can do about it.
+        error_log(sprintf(
+            'createAppointmentAtomic failed: sqlstate=%s detail=%s patient=%d dentist=%s service=%d branch=%d date=%s time=%s duration=%d message=%s',
+            $state !== '' ? $state : 'n/a',
+            $detail,
+            $patientId,
+            $dentistId === null ? 'none' : (string)$dentistId,
+            $serviceId,
+            $branchId,
+            (string)$date,
+            (string)$time,
+            $duration,
+            $e->getMessage()
+        ));
+
+        $patientMessage = 'We could not complete the appointment. Please try again or call the clinic.';
+        if ($state === '23503') {
+            // Foreign key: a selected patient, dentist, service or branch is gone.
+            $patientMessage = 'Some of the selected details are no longer available. Please choose the branch, service and dentist again.';
+        } elseif ($state === '23514') {
+            $patientMessage = 'That appointment could not be accepted. Please choose another date or time.';
+        } elseif (in_array($state, ['25P02', '42501', '42P01', '42703', '08000', '08001', '08003', '08006', '08007', '57P01', '57P02', '57P03'], true)) {
+            // Aborted transaction, privileged/missing object, or a dropped
+            // connection: nothing the patient can fix by editing the form.
+            $patientMessage = 'The online booking service is temporarily unavailable. Please try again shortly or call the clinic.';
+        }
+
+        return ['ok' => false, 'appointment_id' => 0, 'error' => $patientMessage, 'appointment_number' => null, 'duplicate' => false];
     }
 
     return ['ok' => $appointmentId > 0, 'appointment_id' => $appointmentId, 'error' => null, 'appointment_number' => $number, 'duplicate' => false];

@@ -1,0 +1,96 @@
+/**
+ * Denthub Dental Clinic - Public header/footer on the dark app canvas
+ * ------------------------------------------------------------------
+ * The shared header (includes/site-header.php) and footer
+ * (includes/site-footer.php) are styled by landing-modern.css, the same
+ * stylesheet as the homepage.
+ *
+ * Public pages that use the signed-in theme (body.denthub-app, see
+ * denthub-theme.css) also style bare links, headings and buttons, which
+ * would otherwise recolour the header. These rules restore the homepage
+ * palette inside the header and footer only; nothing else on the page is
+ * touched, so the page content keeps its own theme.
+ */
+
+/* Top contact bar */
+body.denthub-app .top-bar a.top-item {
+    color: #94a3b8;
+}
+body.denthub-app .top-bar a.top-item:hover {
+    color: #ffffff;
+}
+
+/* Header navigation */
+body.denthub-app .site-header .navbar {
+    flex-wrap: nowrap;
+    padding: 0;
+}
+body.denthub-app .site-header .brand-logo {
+    color: #0f172a;
+}
+body.denthub-app .site-header .nav-link {
+    color: #334155;
+}
+body.denthub-app .site-header .nav-link:hover,
+body.denthub-app .site-header .nav-link.active {
+    color: #0284c7;
+}
+
+/* Patient account menu */
+body.denthub-app .site-header .user-menu-trigger {
+    color: #0369a1;
+}
+body.denthub-app .site-header .user-dropdown-panel .dropdown-item-link {
+    color: #334155;
+}
+body.denthub-app .site-header .user-dropdown-panel .dropdown-item-link:hover {
+    color: #0284c7;
+}
+body.denthub-app .site-header .user-dropdown-panel .dropdown-item-link.text-danger {
+    color: #ef4444;
+}
+body.denthub-app .site-header .user-dropdown-panel .dropdown-item-link.text-danger:hover {
+    color: #b91c1c;
+}
+
+/* Header buttons (login / sign up / book appointment / mobile drawer) */
+body.denthub-app .site-header .btn {
+    background-image: none;
+    box-shadow: none;
+}
+body.denthub-app .site-header .btn-primary {
+    background-color: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+}
+body.denthub-app .site-header .btn-primary:hover {
+    background-color: #0369a1;
+    border-color: #0369a1;
+    color: #ffffff;
+}
+body.denthub-app .site-header .btn-secondary {
+    background-color: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+}
+body.denthub-app .site-header .btn-secondary:hover {
+    background-color: #1e293b;
+    border-color: #1e293b;
+}
+body.denthub-app .site-header .btn-outline {
+    background-color: transparent;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+}
+body.denthub-app .site-header .btn-outline:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+}
+
+/* Footer */
+body.denthub-app .site-footer .footer-bottom a {
+    color: #38bdf8;
+}
+body.denthub-app .site-footer .footer-bottom a:hover {
+    color: #7dd3fc;
+}
