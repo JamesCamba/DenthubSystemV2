@@ -266,8 +266,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
             $today = new DateTimeImmutable('today');
             $dob = new DateTimeImmutable($birthdate);
             $age = (int)$dob->diff($today)->y;
-            if ($age < 18 || $age > 90) {
-                $errors['birthdate'] = 'You must be between 18 and 90 years old.';
+            if ($age < 18 || $age > 80) {
+                $errors['birthdate'] = 'You must be between 18 and 80 years old.';
             }
         }
     }
@@ -601,7 +601,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'register') {
               <?php
                 $today  = new DateTime('today');
                 $maxDob = $today->modify('-18 years')->format('Y-m-d');
-                $minDob = (new DateTime('today'))->modify('-90 years')->format('Y-m-d');
+                $minDob = (new DateTime('today'))->modify('-80 years')->format('Y-m-d');
               ?>
               <input type="date"
                      class="auth-input"

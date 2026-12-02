@@ -59,11 +59,22 @@ function hasRole($role) {
     return isLoggedIn() && $_SESSION['role'] === $role;
 }
 
-// Require specific role
+// Require specific role (a string, or an array of allowed roles)
 function requireRole($role) {
     requireLogin();
-    if (!hasRole($role)) {
-        header('Location: /admin/dashboard.php');
+    $allowed = is_array($role) ? $role : [$role];
+    if (!in_array($_SESSION['role'] ?? '', $allowed, true)) {
+        // Send each role to its own area instead of looping through the admin app.
+        $current = $_SESSION['role'] ?? '';
+        if ($current === 'dentist') {
+            header('Location: /dentist/dashboard.php');
+        } elseif ($current === 'receptionist') {
+            header('Location: /receptionist/dashboard.php');
+        } elseif (isset($_SESSION['patient_id'])) {
+            header('Location: /patient/dashboard.php');
+        } else {
+            header('Location: /login.php');
+        }
         exit;
     }
 }

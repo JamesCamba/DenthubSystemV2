@@ -135,6 +135,11 @@ class MySQLiCompatibleConnection {
         $this->pdo = $pdo;
     }
 
+    /** Raw PDO handle for transactional work (BEGIN/COMMIT, advisory locks). */
+    public function getPDO() {
+        return $this->pdo;
+    }
+
     public function prepare($sql) {
         // Convert MySQL placeholders to PostgreSQL if needed
         $sql = $this->convertMySQLToPostgreSQL($sql);
@@ -272,6 +277,11 @@ class Database {
 
     public function getLastInsertId() {
         return $this->connection->getLastInsertId();
+    }
+
+    /** Raw PDO handle, used for explicit transactions and advisory locks. */
+    public function getPDO() {
+        return $this->connection->getPDO();
     }
 
     public function __destruct() {

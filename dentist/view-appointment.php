@@ -6,6 +6,8 @@ require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/notifications.php';
+require_once '../includes/treatment-record-actions.php';
 
 requireRole('dentist');
 
@@ -63,6 +65,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
     }
     $reschedule_error = 'Failed to reschedule. Please ensure the slot is available.';
 }
+
+$recordMessage = handleTreatmentRecordActions($appointment, $appointment_id);
+$recordAppointment = $appointment;
+$recordAppointmentId = $appointment_id;
+$recordPatientView = false;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -233,6 +240,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
                     </div>
                 </div>
             </div>
+        </div>
+
+        <div class="mt-4">
+            <?php include '../includes/treatment-records-panel.php'; ?>
         </div>
     </div>
 

@@ -32,7 +32,9 @@ if ($topbar_initials === '') {
     $topbar_initials = 'A';
 }
 ?>
-<!-- ================= App top bar: profile control + mobile toggle ================= -->
+<!-- ================= App top bar: notification bell + profile control + mobile toggle ================= -->
+<?php require_once __DIR__ . '/notification-bell.php'; ?>
+
 <template id="dhAppTopStartTemplate">
     <button class="admin-sidebar-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarOffcanvas" aria-label="Toggle navigation">
         <i class="bi bi-list"></i>
@@ -92,6 +94,7 @@ if ($topbar_initials === '') {
     (function () {
         var startTpl = document.getElementById('dhAppTopStartTemplate');
         var endTpl = document.getElementById('dhAppTopEndTemplate');
+        var notifTpl = document.getElementById('dhNotificationTemplate');
 
         function mount() {
             var main = document.querySelector('main.denthub-main');
@@ -101,6 +104,9 @@ if ($topbar_initials === '') {
             head.dataset.dhAppBar = '1';
             if (startTpl && startTpl.content && startTpl.content.firstElementChild) {
                 head.insertBefore(startTpl.content.firstElementChild.cloneNode(true), head.firstChild);
+            }
+            if (notifTpl && notifTpl.content && notifTpl.content.firstElementChild) {
+                head.appendChild(notifTpl.content.firstElementChild.cloneNode(true));
             }
             if (endTpl && endTpl.content && endTpl.content.firstElementChild) {
                 head.appendChild(endTpl.content.firstElementChild.cloneNode(true));

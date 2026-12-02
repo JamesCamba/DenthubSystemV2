@@ -22,8 +22,10 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
     exit;
 }
 
-// Check if date is in the past
-if (strtotime($date) < strtotime('today')) {
+require_once '../includes/booking-rules.php';
+
+// Check if date is in the past (Asia/Manila)
+if ($date < bookingNow()->format('Y-m-d')) {
     echo json_encode(['success' => false, 'message' => 'Cannot book appointments in the past']);
     exit;
 }
@@ -38,6 +40,11 @@ $slots = getAvailableTimeSlots($date, $dentist_id, null, $branch_id, $exclude_ap
 $formatted_slots = [];
 
 foreach ($slots as $slot) {
+    // Same-day slots are only offered when they are at least 3 hours ahead.
+    $normalized = normalizeBookingTime($slot['slot_time']);
+    if ($normalized === null || bookingLeadTimeError($date, $normalized) !== null) {
+        continue;
+    }
     $formatted_slots[] = [
         'slot_id' => $slot['slot_id'],
         'slot_time' => $slot['slot_time'],

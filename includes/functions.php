@@ -35,6 +35,18 @@ function generateCaseNumber() {
     return 'LAB' . str_pad($row['next_num'], 6, '0', STR_PAD_LEFT);
 }
 
+// PostgreSQL booleans arrive through the compatibility layer as 't'/'f'.
+// !empty('f') is true, so boolean columns must be read through this helper.
+function dbBool($value) {
+    if (is_bool($value)) {
+        return $value;
+    }
+    if ($value === null) {
+        return false;
+    }
+    return in_array(strtolower((string)$value), ['1', 't', 'true', 'y', 'yes', 'on'], true);
+}
+
 // Format date for display
 function formatDate($date, $format = DISPLAY_DATE_FORMAT) {
     if (empty($date) || $date === '0000-00-00') return '-';
@@ -1024,6 +1036,20 @@ function updateAppointmentStatus($appointment_id, $new_status, $notes = null, $c
         $nsStmt->execute();
     }
 
+    // Keep the appointment history and in-system notifications in sync with the
+    // status change (the emails above are unchanged).
+    if (function_exists('appointmentHistoryLog')) {
+        $event = in_array($new_status, ['confirmed', 'cancelled', 'completed', 'no_show'], true) ? $new_status : 'updated';
+        $historyVisibility = in_array($new_status, ['pending', 'confirmed', 'cancelled', 'completed', 'no_show'], true) ? 'patient' : 'staff';
+        appointmentHistoryLog(
+            (int)$appointment_id,
+            'status_' . $new_status,
+            'Status changed from ' . $current . ' to ' . $new_status . ($notes ? ' — ' . $notes : ''),
+            $historyVisibility
+        );
+        notifyAppointmentEvent((int)$appointment_id, $event, ['event_key' => $event . '-' . $new_status . '-' . time()]);
+    }
+
     return true;
 }
 
@@ -1052,31 +1078,84 @@ function rescheduleAppointment($appointment_id, $new_date, $new_time, $reschedul
         return false;
     }
 
-    // Normalize time to H:i:s (e.g. "09:00" -> "09:00:00")
-    $new_time_str = is_string($new_time) ? $new_time : date('H:i:s', strtotime($new_time));
-    if (strlen($new_time_str) <= 5) {
-        $new_time_str .= ':00';
-    }
-    $new_time_str = substr($new_time_str, 0, 8);
+    require_once __DIR__ . '/booking-rules.php';
 
-    // Validate new slot is available
+    // Normalize and validate with exactly the same rules as a new booking.
+    $new_date = normalizeBookingDate($new_date);
+    $new_time_str = normalizeBookingTime($new_time);
+    if ($new_date === null || $new_time_str === null) {
+        return false;
+    }
+    if (bookingLeadTimeError($new_date, $new_time_str) !== null) {
+        return false;
+    }
+
+    // Validate new slot is available inside the dentist's working window
     $slots = getAvailableTimeSlots($new_date, $apt['dentist_id'], null, $apt['branch_id'], $appointment_id);
     $valid_times = array_map(function ($s) {
         $t = $s['slot_time'];
         return strlen($t) <= 5 ? $t . ':00' : substr($t, 0, 8);
     }, $slots);
-    if (!in_array($new_time_str, $valid_times)) {
+    if (!in_array($new_time_str, $valid_times, true)) {
         return false;
     }
 
-    // Set status back to pending so it can be changed again if needed; email still sends below
-    $stmt = $db->prepare("UPDATE appointments SET appointment_date = ?, appointment_time = ?, status = 'pending', updated_at = NOW() WHERE appointment_id = ?");
-    $stmt->bind_param("ssi", $new_date, $new_time_str, $appointment_id);
-    if (!$stmt->execute()) {
+    // Atomic move: lock the row, re-check overlap for the dentist, then update.
+    $pdo = $db->getPDO();
+    $duration = max(5, (int)($apt['duration_minutes'] ?? 30));
+    try {
+        $pdo->beginTransaction();
+        $lock = $pdo->prepare('SELECT status FROM appointments WHERE appointment_id = ? FOR UPDATE');
+        $lock->execute([$appointment_id]);
+        $lockedStatus = $lock->fetchColumn();
+        if (!in_array($lockedStatus, ['pending', 'confirmed'], true)) {
+            $pdo->rollBack();
+            return false;
+        }
+        if (!empty($apt['dentist_id'])) {
+            $overlap = $pdo->prepare(
+                "SELECT 1 FROM appointments
+                 WHERE appointment_id <> ?
+                   AND dentist_id = ?
+                   AND status IN ('pending','confirmed')
+                   AND tsrange(appointment_date + appointment_time,
+                               appointment_date + appointment_time + make_interval(mins => COALESCE(duration_minutes, 30)),
+                               '[)')
+                       && tsrange(?::date + ?::time,
+                                  ?::date + ?::time + make_interval(mins => ?),
+                                  '[)')
+                 LIMIT 1"
+            );
+            $overlap->execute([$appointment_id, (int)$apt['dentist_id'], $new_date, $new_time_str, $new_date, $new_time_str, $duration]);
+            if ($overlap->fetchColumn()) {
+                $pdo->rollBack();
+                return false;
+            }
+        }
+        $stmt = $pdo->prepare("UPDATE appointments SET appointment_date = ?, appointment_time = ?, status = 'pending', updated_at = NOW() WHERE appointment_id = ?");
+        $stmt->execute([$new_date, $new_time_str, $appointment_id]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('rescheduleAppointment failed: ' . $e->getMessage());
         return false;
     }
 
     logActivity('appointment_rescheduled', "Appointment {$apt['appointment_number']} → {$new_date} {$new_time_str}", $rescheduled_by_user_id, $apt['patient_id']);
+
+    if (function_exists('appointmentHistoryLog')) {
+        appointmentHistoryLog(
+            (int)$appointment_id,
+            'rescheduled',
+            'Moved from ' . $apt['appointment_date'] . ' ' . $apt['appointment_time'] . ' to ' . $new_date . ' ' . $new_time_str . '.',
+            'patient'
+        );
+        notifyAppointmentEvent((int)$appointment_id, 'rescheduled', [
+            'event_key' => 'rescheduled-' . $new_date . '-' . substr($new_time_str, 0, 5) . '-' . time(),
+        ]);
+    }
 
     if (!empty($apt['patient_email'])) {
         require_once __DIR__ . '/mailer.php';

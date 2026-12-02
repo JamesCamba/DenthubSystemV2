@@ -22,6 +22,7 @@
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/database.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 $isCli = (PHP_SAPI === 'cli');
 
@@ -46,12 +47,24 @@ try {
     $hours = $db->query("SELECT COUNT(*) AS c FROM clinic_operating_hours")->fetch_assoc();
     $schedules = $db->query("SELECT COUNT(*) AS c FROM dentist_schedules WHERE is_available = TRUE")->fetch_assoc();
 
+    // Appointment reminders (1 day / 1 hour). Deduplicated in the database, so
+    // running this job every few minutes never creates duplicate reminders.
+    $reminders = ['reminder_24h' => 0, 'reminder_1h' => 0, 'emails_sent' => 0];
+    try {
+        $reminders = generateAppointmentReminders();
+    } catch (Throwable $reminderError) {
+        error_log('clinic-maintenance reminders: ' . $reminderError->getMessage());
+    }
+
     $result = [
         'success' => true,
         'message' => 'Clinic booking window synchronized',
         'active_time_slots' => (int)($slots['c'] ?? 0),
         'branches_with_hours' => (int)($hours['c'] ?? 0),
         'active_dentist_schedules' => (int)($schedules['c'] ?? 0),
+        'reminders_24h' => (int)$reminders['reminder_24h'],
+        'reminders_1h' => (int)$reminders['reminder_1h'],
+        'reminder_emails_sent' => (int)$reminders['emails_sent'],
     ];
 
     if ($isCli) {

@@ -16,6 +16,9 @@ session_write_close();
 
 $branch_id = isset($_GET['branch_id']) ? (int)$_GET['branch_id'] : 0;
 $role = $_GET['role'] ?? '';
+if (($_SESSION['role'] ?? '') === 'receptionist') {
+    $branch_id = (int)($_SESSION['branch_id'] ?? 0);
+}
 $year = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
 $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
 

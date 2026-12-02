@@ -12,7 +12,9 @@
     var root = document.getElementById('dhCalendar');
     if (!root) return;
 
-    var role = root.dataset.role === 'admin' ? 'admin' : 'dentist';
+    // Receptionist calendars use the branch-scoped staff endpoints (server
+    // side force the branch from the session).
+    var role = root.dataset.role === 'dentist' ? 'dentist' : 'admin';
     var openUrl = root.dataset.openUrl || 'view-appointment.php';
     var appointmentsUrl = root.dataset.appointmentsUrl;
     var availabilityUrl = root.dataset.availabilityUrl;

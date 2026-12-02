@@ -20,7 +20,7 @@ if ($user_id <= 0) {
 }
 
 // Fetch user
-$stmt = $db->prepare("SELECT u.*, d.dentist_id, d.license_number, d.specialization
+$stmt = $db->prepare("SELECT u.*, d.dentist_id, d.license_number
                       FROM users u
                       LEFT JOIN dentists d ON u.user_id = d.user_id
                       WHERE u.user_id = ?");
@@ -38,34 +38,20 @@ $dentist_id = $user['dentist_id'] ?? null;
 // Fetch branches
 $branches = $db->query("SELECT * FROM branches WHERE is_active = TRUE");
 
-// Fetch services for mastery selection
-$services = getServices();
-
-// Current service mastery (for dentists)
-$current_mastery = [];
-if ($dentist_id) {
-    $mStmt = $db->prepare("SELECT service_id FROM dentist_service_mastery WHERE dentist_id = ?");
-    $mStmt->bind_param("i", $dentist_id);
-    $mStmt->execute();
-    $mRes = $mStmt->get_result();
-    while ($row = $mRes->fetch_assoc()) {
-        $current_mastery[] = (int)$row['service_id'];
-    }
-}
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = sanitize($_POST['username'] ?? '');
     $email = sanitize($_POST['email'] ?? '');
     $full_name = sanitize($_POST['full_name'] ?? '');
     $role = sanitize($_POST['role'] ?? $user['role']);
+    if (!in_array($role, ['admin', 'dentist', 'staff', 'receptionist'], true)) {
+        $role = $user['role'];
+    }
     $phone = sanitize($_POST['phone'] ?? '');
     $branch_id = intval($_POST['branch_id'] ?? $user['branch_id']);
     // PostgreSQL: is_active is boolean – store as text and cast in SQL
     $is_active = isset($_POST['is_active']) ? 'true' : 'false';
 
     $license_number = sanitize($_POST['license_number'] ?? '');
-    $specialization = sanitize($_POST['specialization'] ?? '');
-    $service_mastery = $_POST['service_mastery'] ?? [];
 
     if (empty($username) || empty($email) || empty($full_name)) {
         $error = 'Please fill in all required fields.';
@@ -90,36 +76,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($role === 'dentist') {
                     // Ensure dentist record exists
                     if (!$dentist_id) {
-                        $dStmt = $db->prepare("INSERT INTO dentists (user_id, license_number, specialization, branch_id, is_active) 
-                                               VALUES (?, ?, ?, ?, TRUE)");
-                        $dStmt->bind_param("issi", $user_id, $license_number, $specialization, $branch_id);
+                        $dStmt = $db->prepare("INSERT INTO dentists (user_id, license_number, branch_id, is_active)
+                                               VALUES (?, ?, ?, TRUE)");
+                        $dStmt->bind_param("isi", $user_id, $license_number, $branch_id);
                         if ($dStmt->execute()) {
                             $dentist_id = $db->insert_id;
                         }
                     } else {
-                        $dStmt = $db->prepare("UPDATE dentists 
-                                               SET license_number = ?, specialization = ?, branch_id = ?, is_active = TRUE 
+                        $dStmt = $db->prepare("UPDATE dentists
+                                               SET license_number = ?, branch_id = ?, is_active = TRUE
                                                WHERE dentist_id = ?");
-                        $dStmt->bind_param("ssii", $license_number, $specialization, $branch_id, $dentist_id);
+                        $dStmt->bind_param("sii", $license_number, $branch_id, $dentist_id);
                         $dStmt->execute();
                     }
 
-                    // Update service mastery
+                    // Every dentist performs every active service; keep links complete.
                     if ($dentist_id) {
-                        $delStmt = $db->prepare("DELETE FROM dentist_service_mastery WHERE dentist_id = ?");
-                        $delStmt->bind_param("i", $dentist_id);
-                        $delStmt->execute();
-
-                        if (!empty($service_mastery)) {
-                            $mIns = $db->prepare("INSERT INTO dentist_service_mastery (dentist_id, service_id) VALUES (?, ?)");
-                            foreach ($service_mastery as $sid) {
-                                $sid = (int)$sid;
-                                if ($sid > 0) {
-                                    $mIns->bind_param("ii", $dentist_id, $sid);
-                                    $mIns->execute();
-                                }
-                            }
-                        }
+                        $mIns = $db->prepare("INSERT INTO dentist_service_mastery (dentist_id, service_id)
+                                             SELECT ?, service_id FROM services WHERE is_active = TRUE
+                                             ON CONFLICT (dentist_id, service_id) DO NOTHING");
+                        $mIns->bind_param("i", $dentist_id);
+                        $mIns->execute();
                     }
                 } else {
                     // If role is not dentist, optionally deactivate dentist record
@@ -210,6 +187,7 @@ if (isset($_GET['updated'])) {
                                 <select class="form-select" name="role" id="role" required>
                                     <option value="admin" <?php echo (($user['role'] ?? '') === 'admin') ? 'selected' : ''; ?>>Admin</option>
                                     <option value="dentist" <?php echo (($user['role'] ?? '') === 'dentist') ? 'selected' : ''; ?>>Dentist</option>
+                                    <option value="receptionist" <?php echo (($user['role'] ?? '') === 'receptionist') ? 'selected' : ''; ?>>Receptionist</option>
                                     <option value="staff" <?php echo (($user['role'] ?? '') === 'staff') ? 'selected' : ''; ?>>Staff</option>
                                 </select>
                             </div>
@@ -240,7 +218,7 @@ if (isset($_GET['updated'])) {
                             }
                             ?>
                             <div class="mb-3">
-                                <label class="form-label">Branch (managed by dentist)</label>
+                                <label class="form-label">Branch (assigned at account creation)</label>
                                 <input type="text" class="form-control" value="<?php echo htmlspecialchars($selectedBranchName ?: 'Not set'); ?>" disabled>
                             </div>
                         </div>
@@ -251,34 +229,9 @@ if (isset($_GET['updated'])) {
                                 <input type="text" class="form-control" name="license_number"
                                        value="<?php echo htmlspecialchars($_POST['license_number'] ?? ($user['license_number'] ?? '')); ?>">
                             </div>
-                            <div class="mb-3">
-                                <label class="form-label">Specialization</label>
-                                <input type="text" class="form-control" name="specialization"
-                                       placeholder="e.g., General Dentistry, Orthodontics"
-                                       value="<?php echo htmlspecialchars($_POST['specialization'] ?? ($user['specialization'] ?? '')); ?>">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Service Mastery</label>
-                                <p class="small text-primary">(Select services this dentist can perform)</p>
-                                <div class="row">
-                                    <?php
-                                    $services->data_seek(0);
-                                    $selected_mastery = $_POST['service_mastery'] ?? $current_mastery;
-                                    while ($service = $services->fetch_assoc()):
-                                    ?>
-                                        <div class="col-md-6 mb-2">
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="checkbox" name="service_mastery[]"
-                                                       value="<?php echo $service['service_id']; ?>"
-                                                       id="service_<?php echo $service['service_id']; ?>"
-                                                       <?php echo in_array($service['service_id'], $selected_mastery) ? 'checked' : ''; ?>>
-                                                <label class="form-check-label" for="service_<?php echo $service['service_id']; ?>">
-                                                    <?php echo htmlspecialchars($service['service_name']); ?>
-                                                </label>
-                                            </div>
-                                        </div>
-                                    <?php endwhile; ?>
-                                </div>
+                            <div class="alert alert-light border py-2">
+                                <i class="bi bi-check2-circle text-success me-1"></i>
+                                All active services are linked to every dentist automatically.
                             </div>
                         </div>
                     </div>

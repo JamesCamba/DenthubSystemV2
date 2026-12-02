@@ -73,7 +73,7 @@ $users = $db->query("SELECT u.user_id, u.full_name, u.email, u.role, u.is_active
                                             </span>
                                         </td>
                                         <td>
-                                            <span class="badge bg-<?php echo $user['role'] === 'admin' ? 'danger' : ($user['role'] === 'dentist' ? 'info' : 'secondary'); ?>">
+                                            <span class="badge bg-<?php echo $user['role'] === 'admin' ? 'danger' : ($user['role'] === 'dentist' ? 'info' : ($user['role'] === 'receptionist' ? 'warning text-dark' : 'secondary')); ?>">
                                                 <?php echo ucfirst($user['role']); ?>
                                             </span>
                                         </td>
@@ -144,6 +144,7 @@ $users = $db->query("SELECT u.user_id, u.full_name, u.email, u.role, u.is_active
         function roleBadgeClass(role) {
             if (role === 'admin') return 'danger';
             if (role === 'dentist') return 'info';
+            if (role === 'receptionist') return 'warning text-dark';
             return 'secondary';
         }
 

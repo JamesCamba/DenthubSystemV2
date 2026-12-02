@@ -17,6 +17,7 @@ $embed = !empty($embed);
             <select class="form-select" name="role" id="role" required>
                 <option value="admin" <?php echo (($_POST['role'] ?? 'admin') === 'admin') ? 'selected' : ''; ?>>Admin</option>
                 <option value="dentist" <?php echo (($_POST['role'] ?? '') === 'dentist') ? 'selected' : ''; ?>>Dentist</option>
+                <option value="receptionist" <?php echo (($_POST['role'] ?? '') === 'receptionist') ? 'selected' : ''; ?>>Receptionist</option>
             </select>
         </div>
 
@@ -37,7 +38,7 @@ $embed = !empty($embed);
                    value="<?php echo htmlspecialchars($_POST['full_name'] ?? ''); ?>">
         </div>
         <div>
-            <label class="form-label" for="addUserBranch">Initial Branch</label>
+            <label class="form-label" for="addUserBranch">Assigned Branch <span class="text-danger">*</span></label>
             <select class="form-select" id="addUserBranch" name="branch_id">
                 <?php $branches->data_seek(0); while ($branch = $branches->fetch_assoc()): ?>
                     <option value="<?php echo (int)$branch['branch_id']; ?>" <?php echo (($_POST['branch_id'] ?? '') == $branch['branch_id']) ? 'selected' : ''; ?>>
@@ -55,31 +56,13 @@ $embed = !empty($embed);
                     <input type="text" class="form-control" id="addUserLicense" name="license_number"
                            value="<?php echo htmlspecialchars($_POST['license_number'] ?? ''); ?>">
                 </div>
-                <div>
-                    <label class="form-label" for="addUserSpecialization">Specialization</label>
-                    <input type="text" class="form-control" id="addUserSpecialization" name="specialization"
-                           placeholder="e.g., General Dentistry, Orthodontics"
-                           value="<?php echo htmlspecialchars($_POST['specialization'] ?? ''); ?>">
-                </div>
+
                 <div class="add-user-span">
-                    <label class="form-label">Service Mastery</label>
-                    <p class="small text-primary mb-2">Select the services this dentist can perform.</p>
-                    <div class="row add-user-services">
-                        <?php $services->data_seek(0); while ($service = $services->fetch_assoc()): ?>
-                            <div class="col-md-6 mb-2">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="service_mastery[]"
-                                           value="<?php echo (int)$service['service_id']; ?>"
-                                           id="service_<?php echo (int)$service['service_id']; ?>"
-                                           <?php echo (in_array($service['service_id'], $_POST['service_mastery'] ?? [])) ? 'checked' : ''; ?>>
-                                    <label class="form-check-label" for="service_<?php echo (int)$service['service_id']; ?>">
-                                        <?php echo htmlspecialchars($service['service_name']); ?>
-                                    </label>
-                                </div>
-                            </div>
-                        <?php endwhile; ?>
+                    <div class="alert alert-light border mb-0 py-2">
+                        <i class="bi bi-check2-circle text-success me-1"></i>
+                        This dentist can perform <strong>all active clinic services</strong>; every service is linked automatically.
+                        Their availability is limited to the assigned branch, and a default weekly schedule is created automatically.
                     </div>
-                    <small class="text-muted">A default schedule (Monday–Friday, 9 AM – 5 PM) is created automatically.</small>
                 </div>
             </div>
         </div>

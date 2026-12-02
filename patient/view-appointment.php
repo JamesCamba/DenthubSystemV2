@@ -6,6 +6,8 @@ require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/notifications.php';
+require_once '../includes/treatment-records.php';
 
 requirePatientLogin();
 
@@ -141,6 +143,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
                             </div>
                         </form>
                         <?php endif; ?>
+
+                        <hr>
+
+                        <?php
+                        $recordAppointment = $appointment;
+                        $recordAppointmentId = $appointment_id;
+                        $recordPatientView = true;
+                        $recordMessage = null;
+                        include '../includes/treatment-records-panel.php';
+                        ?>
 
                         <hr>
 

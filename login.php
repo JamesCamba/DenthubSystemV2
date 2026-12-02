@@ -24,6 +24,8 @@ if (isLoggedIn()) {
         header('Location: admin/dashboard.php');
     } elseif ($role === 'dentist') {
         header('Location: dentist/dashboard.php');
+    } elseif ($role === 'receptionist') {
+        header('Location: receptionist/dashboard.php');
     } else {
         header('Location: admin/dashboard.php');
     }
@@ -89,6 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     header('Location: admin/dashboard.php');
                 } elseif ($role === 'dentist') {
                     header('Location: dentist/dashboard.php');
+                } elseif ($role === 'receptionist') {
+                    header('Location: receptionist/dashboard.php');
                 } else {
                     header('Location: admin/dashboard.php');
                 }

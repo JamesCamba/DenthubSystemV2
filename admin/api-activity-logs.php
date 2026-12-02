@@ -8,7 +8,7 @@ require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
 
-requireLogin();
+requireRole(['admin', 'staff']);
 if (!hasRole('admin')) {
     http_response_code(403);
     exit;

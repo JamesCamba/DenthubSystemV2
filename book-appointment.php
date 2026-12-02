@@ -6,6 +6,8 @@ require_once 'includes/config.php';
 require_once 'includes/auth.php';
 require_once 'includes/database.php';
 require_once 'includes/functions.php';
+require_once 'includes/booking-rules.php';
+require_once 'includes/notifications.php';
 
 $error = '';
 $success = '';
@@ -49,14 +51,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (empty($service_id) || empty($appointment_date) || empty($appointment_time)) {
             $error = 'Please fill in all required fields.';
         } else {
-            // Enforce booking window: tomorrow up to 6 months ahead (exclude today and past)
-            $today = new DateTimeImmutable('today');
-            $minDate = $today->modify('+1 day');
-            $maxDate = $today->modify('+6 months');
-            $apptDateObj = DateTimeImmutable::createFromFormat('Y-m-d', $appointment_date) ?: null;
-            if (!$apptDateObj || $apptDateObj < $minDate || $apptDateObj > $maxDate) {
+            // Same-day booking is allowed, but only 3 hours ahead (Asia/Manila).
+            $normalizedDate = normalizeBookingDate($appointment_date);
+            $today = bookingNow()->format('Y-m-d');
+            $maxBookingDate = bookingNow()->modify('+6 months')->format('Y-m-d');
+            if ($normalizedDate === null || $normalizedDate < $today || $normalizedDate > $maxBookingDate) {
                 $error = 'Selected date is outside the allowed booking window.';
+            } elseif (($leadError = bookingLeadTimeError($normalizedDate, normalizeBookingTime($appointment_time) ?? '')) !== null) {
+                $error = $leadError;
             }
+            $appointment_date = $normalizedDate ?: $appointment_date;
         }
         if (empty($error) && hasUpcomingAppointment($patient_id)) {
             $error = 'You already have an upcoming appointment. Please complete or cancel it before booking a new one.';
@@ -67,48 +71,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (empty($error) && !dentistIsAssignedToBranch($dentist_id, $branch_id)) {
             $error = 'That dentist is not assigned to the selected branch.';
         } elseif (empty($error)) {
-            // Check if slot is available
-            $db = getDB();
+            // Atomic create: validates the window again, locks the dentist/day and
+            // relies on the exclusion constraint against simultaneous requests.
+            $created = createAppointmentAtomic([
+                'patient_id' => $patient_id,
+                'service_id' => $service_id,
+                'branch_id' => $branch_id,
+                'dentist_id' => $dentist_id,
+                'date' => $appointment_date,
+                'time' => $appointment_time,
+                'reason' => $reason_for_visit,
+                'status' => 'pending',
+            ]);
 
-            if ($dentist_id === null) {
-                $stmt = $db->prepare("SELECT COUNT(*) as count FROM appointments 
-                                     WHERE appointment_date = ? AND appointment_time = ? AND branch_id = ?
-                                     AND status IN ('pending', 'confirmed')");
-                $stmt->bind_param("ssi", $appointment_date, $appointment_time, $branch_id);
-            } else {
-                $stmt = $db->prepare("SELECT COUNT(*) as count FROM appointments 
-                                     WHERE appointment_date = ? AND appointment_time = ? AND branch_id = ?
-                                     AND status IN ('pending', 'confirmed') 
-                                     AND dentist_id = ?");
-                $stmt->bind_param("ssii", $appointment_date, $appointment_time, $branch_id, $dentist_id);
+            if ($created['ok']) {
+                $appointment_id = (int)$created['appointment_id'];
+                appointmentHistoryLog($appointment_id, 'booked', 'Appointment booked online by the patient.', 'patient');
+                notifyAppointmentEvent($appointment_id, 'created', ['event_key' => 'created']);
+                header('Location: appointment-confirmation.php?id=' . $appointment_id);
+                exit;
             }
-
-            $stmt->execute();
-            $result = $stmt->get_result()->fetch_assoc();
-
-            if ($result['count'] > 0) {
-                $error = 'Selected time slot is already booked. Please choose another time.';
-            } else {
-                // Create appointment
-                $appointment_number = generateAppointmentNumber();
-                $stmt = $db->prepare("INSERT INTO appointments (appointment_number, patient_id, dentist_id, service_id, branch_id, appointment_date, appointment_time, reason_for_visit, status) 
-                                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
-                $stmt->bind_param("siiissss", $appointment_number, $patient_id, $dentist_id, $service_id, $branch_id, $appointment_date, $appointment_time, $reason_for_visit);
-
-                try {
-                    if ($stmt->execute()) {
-                        $appointment_id = $db->insert_id;
-                        header('Location: appointment-confirmation.php?id=' . $appointment_id);
-                        exit;
-                    }
-                } catch (Exception $e) {
-                    error_log('Book appointment error: ' . $e->getMessage());
-                }
-                $error = 'We could not complete your booking. Please try again or contact the clinic.';
-            }
+            $error = $created['error'] ?: 'We could not complete your booking. Please try again or contact the clinic.';
         }
     }
 }
+
+// Date picker window. Same-day booking is allowed; eligible same-day times are
+// filtered to at least 3 hours ahead by the availability API and the backend.
+$minDate = new DateTimeImmutable('today');
+$maxDate = $minDate->modify('+6 months');
 ?>
 <!DOCTYPE html>
 <html lang="en">

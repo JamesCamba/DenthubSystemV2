@@ -15,6 +15,9 @@ header('Content-Type: application/json');
 session_write_close();
 
 $branch_id = isset($_GET['branch_id']) ? (int)$_GET['branch_id'] : 0;
+if (($_SESSION['role'] ?? '') === 'receptionist') {
+    $branch_id = (int)($_SESSION['branch_id'] ?? 0);
+}
 $date = $_GET['date'] ?? '';
 $role = $_GET['role'] ?? '';
 

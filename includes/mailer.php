@@ -5,9 +5,16 @@
  */
 
 require_once __DIR__ . '/config.php';
-require_once __DIR__ . '/../vendor/phpmailer/phpmailer/src/PHPMailer.php';
-require_once __DIR__ . '/../vendor/phpmailer/phpmailer/src/SMTP.php';
-require_once __DIR__ . '/../vendor/phpmailer/phpmailer/src/Exception.php';
+
+// Composer's vendor folder is not present in every environment (for example a
+// fresh local checkout). HTTP API drivers still work; only the SMTP fallback
+// needs PHPMailer, so a missing vendor folder must not fatal the page.
+$dhPhpMailerBase = __DIR__ . '/../vendor/phpmailer/phpmailer/src';
+if (is_file($dhPhpMailerBase . '/PHPMailer.php')) {
+    require_once $dhPhpMailerBase . '/PHPMailer.php';
+    require_once $dhPhpMailerBase . '/SMTP.php';
+    require_once $dhPhpMailerBase . '/Exception.php';
+}
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
@@ -21,7 +28,22 @@ class Mailer {
     private $fromName;
     
     public function __construct() {
-        $this->mail = new PHPMailer(true);
+        if (class_exists('PHPMailer\PHPMailer\PHPMailer')) {
+            $this->mail = new PHPMailer(true);
+        } else {
+            // Placeholder so the existing try/catch fallbacks return false
+            // instead of raising a fatal error.
+            $this->mail = new class {
+                public $Subject = '';
+                public $Body = '';
+                public $AltBody = '';
+                public $ErrorInfo = '';
+                public function clearAddresses() {}
+                public function addAddress($address, $name = '') {}
+                public function isHTML($isHtml = true) {}
+                public function send() { throw new \Exception('PHPMailer is not installed'); }
+            };
+        }
         
         // Decide how to send mail:
         // - 'maileroo' (HTTP API, works on free hosting; simple setup - RECOMMENDED for free tier)
@@ -163,7 +185,8 @@ class Mailer {
      * Send staff account credentials (admin or dentist) after an admin creates the user.
      */
     public function sendUserAccountEmail($to, $name, $username, $tempPassword, $email, $role = 'admin') {
-        $roleLabel = strtolower((string)$role) === 'dentist' ? 'Dentist' : 'Admin';
+        $role = strtolower((string)$role);
+        $roleLabel = $role === 'dentist' ? 'Dentist' : ($role === 'receptionist' ? 'Receptionist' : 'Admin');
         $subject = 'Your Denthub Dental Clinic ' . $roleLabel . ' Account - Welcome!';
         $html    = $this->getUserAccountTemplate($name, $username, $tempPassword, $email, $roleLabel);
         $text    = "Welcome to Denthub Dental Clinic!\n\nYour {$roleLabel} account has been created.\nUsername: $username\nTemporary Password: $tempPassword\nEmail: $email\n\nPlease login and change your password immediately.\n\nContact: dentalclinicdenthub@gmail.com";
@@ -197,6 +220,66 @@ class Mailer {
         }
     }
     
+    /**
+     * Appointment reminder (1 day / 1 hour before). Reuses the existing
+     * Brevo/SendGrid/Resend/SMTP transport configured for this mailer.
+     */
+    public function sendAppointmentReminder($to, $name, $appointmentData, $whenLabel = 'soon') {
+        $subject = 'Appointment reminder - Denthub Dental Clinic';
+        $rows = '';
+        $labels = [
+            'appointment_number' => 'Reference',
+            'service' => 'Service',
+            'date' => 'Date',
+            'time' => 'Time',
+            'dentist' => 'Dentist',
+            'branch' => 'Branch',
+        ];
+        foreach ($labels as $key => $label) {
+            if (!empty($appointmentData[$key])) {
+                $rows .= '<tr><td style="padding:6px 0;color:#333;font-weight:bold;">' . $label . ':</td><td style="padding:6px 0;color:#666;">' . htmlspecialchars((string)$appointmentData[$key]) . '</td></tr>';
+            }
+        }
+        $html = '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;">'
+            . '<h2 style="color:#0b5ed7;margin:0 0 8px;">Appointment reminder</h2>'
+            . '<p style="color:#333;">Hi ' . htmlspecialchars($name) . ',</p>'
+            . '<p style="color:#333;">This is a reminder that your dental appointment is <strong>' . htmlspecialchars($whenLabel) . '</strong>.</p>'
+            . '<table style="width:100%;border-collapse:collapse;margin:16px 0;">' . $rows . '</table>'
+            . '<p style="color:#666;font-size:13px;">Please arrive a few minutes early. To reschedule, open your Denthub dashboard or call the clinic.</p>'
+            . '<p style="color:#999;font-size:12px;">Denthub Dental Clinic</p></div>';
+        $text = 'Appointment reminder (' . $whenLabel . ')\n\n'
+            . 'Reference: ' . ($appointmentData['appointment_number'] ?? '') . "\n"
+            . 'Date: ' . ($appointmentData['date'] ?? '') . "\n"
+            . 'Time: ' . ($appointmentData['time'] ?? '') . "\n"
+            . 'Service: ' . ($appointmentData['service'] ?? '') . "\n";
+
+        if ($this->driver === 'maileroo' && $this->apiKey) {
+            return $this->sendViaMaileroo($to, $subject, $html, $text, $name);
+        }
+        if ($this->driver === 'sendgrid' && $this->apiKey) {
+            return $this->sendViaSendGrid($to, $subject, $html, $text, $name);
+        }
+        if ($this->driver === 'brevo' && $this->apiKey) {
+            return $this->sendViaBrevo($to, $subject, $html, $text, $name);
+        }
+        if ($this->driver === 'resend' && $this->apiKey) {
+            return $this->sendViaResend($to, $subject, $html, $text, $name);
+        }
+        try {
+            $this->mail->clearAddresses();
+            $this->mail->addAddress($to, $name);
+            $this->mail->isHTML(true);
+            $this->mail->Subject = $subject;
+            $this->mail->Body = $html;
+            $this->mail->AltBody = $text;
+            $this->mail->send();
+            return true;
+        } catch (Exception $e) {
+            error_log("Mailer Error: {$this->mail->ErrorInfo}");
+            return false;
+        }
+    }
+
     /**
      * Send appointment confirmation email
      */

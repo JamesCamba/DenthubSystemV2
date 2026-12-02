@@ -30,9 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = trim($_POST['phone'] ?? '');
     $branch_id = intval($_POST['branch_id'] ?? 0);
     $license_number = trim($_POST['license_number'] ?? '');
-    $specialization = trim($_POST['specialization'] ?? '');
-    $service_mastery = $_POST['service_mastery'] ?? [];
-    if (!in_array($role, ['admin', 'dentist'], true)) {
+    if (!in_array($role, ['admin', 'dentist', 'receptionist'], true)) {
         $role = 'admin';
     }
 
@@ -45,12 +43,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Phone must be 11 digits starting with 09.';
     } else {
         try {
-            if ($branch_id <= 0) {
-                $branchRow = $db->query("SELECT branch_id FROM branches WHERE is_active = TRUE ORDER BY branch_id LIMIT 1")->fetch_assoc();
-                $branch_id = (int)($branchRow['branch_id'] ?? 0);
-            }
-            if ($branch_id <= 0) {
-                $error = 'No active branch is available.';
+            // The branch chosen by the admin is the account's only branch.
+            $branchStmt = $db->prepare("SELECT branch_id FROM branches WHERE branch_id = ? AND is_active = TRUE");
+            $branchStmt->bind_param("i", $branch_id);
+            $branchStmt->execute();
+            $branchValid = $branchStmt->get_result()->fetch_assoc();
+            if ($branch_id <= 0 || !$branchValid) {
+                $error = 'Please choose a valid active branch.';
             } else {
                 $stmt = $db->prepare("SELECT user_id FROM users WHERE username = ? OR email = ?");
                 $stmt->bind_param("ss", $username, $email);
@@ -76,24 +75,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if ($user_id <= 0) {
                             $error = 'Error creating user account. Please try again.';
                         } elseif ($role === 'dentist') {
-                            $dentistStmt = $db->prepare("INSERT INTO dentists (user_id, license_number, specialization, branch_id, is_active)
-                                                          VALUES (?, ?, ?, ?, TRUE)
+                            $dentistStmt = $db->prepare("INSERT INTO dentists (user_id, license_number, branch_id, is_active)
+                                                          VALUES (?, ?, ?, TRUE)
                                                           RETURNING dentist_id");
-                            $dentistStmt->bind_param("issi", $user_id, $license_number, $specialization, $branch_id);
+                            $dentistStmt->bind_param("isi", $user_id, $license_number, $branch_id);
 
                             if ($dentistStmt->execute()) {
                                 $dentistRow = $dentistStmt->get_result()->fetch_assoc();
                                 $dentist_id = (int)($dentistRow['dentist_id'] ?? 0);
 
-                                if (!empty($service_mastery) && $dentist_id > 0) {
-                                    $masteryStmt = $db->prepare("INSERT INTO dentist_service_mastery (dentist_id, service_id) VALUES (?, ?)");
-                                    foreach ($service_mastery as $service_id) {
-                                        $service_id = intval($service_id);
-                                        if ($service_id > 0) {
-                                            $masteryStmt->bind_param("ii", $dentist_id, $service_id);
-                                            $masteryStmt->execute();
-                                        }
-                                    }
+                                // Every dentist performs every active service by default.
+                                if ($dentist_id > 0) {
+                                    $masteryStmt = $db->prepare("INSERT INTO dentist_service_mastery (dentist_id, service_id)
+                                                                 SELECT ?, service_id FROM services WHERE is_active = TRUE
+                                                                 ON CONFLICT (dentist_id, service_id) DO NOTHING");
+                                    $masteryStmt->bind_param("i", $dentist_id);
+                                    $masteryStmt->execute();
                                 }
 
                                 if ($dentist_id > 0) {
@@ -114,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
 
                         if ($success === true) {
-                            $roleTitle = $role === 'dentist' ? 'Dentist' : 'Admin';
+                            $roleTitle = $role === 'dentist' ? 'Dentist' : ($role === 'receptionist' ? 'Receptionist' : 'Admin');
                             $mailed = false;
                             try {
                                 $mailed = getMailer()->sendUserAccountEmail($email, $full_name, $username, $temp_password, $email, $role);

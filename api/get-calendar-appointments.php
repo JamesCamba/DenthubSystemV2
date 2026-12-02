@@ -59,6 +59,10 @@ try {
         $role = 'dentist';
     } elseif ($session_role === 'admin' || $session_role === 'staff') {
         $role = 'admin';
+    } elseif ($session_role === 'receptionist') {
+        // Receptionists only ever see their own branch.
+        $role = 'admin';
+        $branch_id = (int)($_SESSION['branch_id'] ?? 0);
     } else {
         // Patient sessions must not reach appointment details.
         http_response_code(403);

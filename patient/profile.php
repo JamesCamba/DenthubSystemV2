@@ -41,6 +41,10 @@ $patient = getCurrentPatient();
                             <div class="col-sm-8"><span class="patient-number"><?php echo htmlspecialchars($patient['patient_number']); ?></span></div>
                         </div>
                         <div class="row mb-3">
+                            <div class="col-sm-4"><strong>Registration Date:</strong></div>
+                            <div class="col-sm-8"><?php echo htmlspecialchars(formatDateTimeUtcToApp($patient['created_at'] ?? '')); ?></div>
+                        </div>
+                        <div class="row mb-3">
                             <div class="col-sm-4"><strong>Name:</strong></div>
                             <div class="col-sm-8"><?php echo htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']); ?></div>
                         </div>

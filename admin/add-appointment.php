@@ -6,8 +6,10 @@ require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/booking-rules.php';
+require_once '../includes/notifications.php';
 
-requireLogin();
+requireRole(['admin', 'receptionist']);
 
 $db = getDB();
 $error = '';
@@ -31,44 +33,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($dentist_id && !dentistIsAssignedToBranch($dentist_id, $branch_id)) {
         $error = 'That dentist is not assigned to your branch.';
     } else {
-        // Check if slot is available
-        if ($dentist_id === null) {
-            // Any dentist – avoid binding a NULL dentist_id parameter
-            $stmt = $db->prepare("SELECT COUNT(*) as count FROM appointments 
-                                 WHERE appointment_date = ? AND appointment_time = ? 
-                                 AND status IN ('pending', 'confirmed')");
-            $stmt->bind_param("ss", $appointment_date, $appointment_time);
-        } else {
-            // Specific dentist
-            $stmt = $db->prepare("SELECT COUNT(*) as count FROM appointments 
-                                 WHERE appointment_date = ? AND appointment_time = ? 
-                                 AND status IN ('pending', 'confirmed') 
-                                 AND dentist_id = ?");
-            $stmt->bind_param("ssi", $appointment_date, $appointment_time, $dentist_id);
+        $created = createAppointmentAtomic([
+            'patient_id' => $patient_id,
+            'service_id' => $service_id,
+            'branch_id' => $branch_id,
+            'dentist_id' => $dentist_id,
+            'date' => $appointment_date,
+            'time' => $appointment_time,
+            'reason' => $reason_for_visit,
+            'status' => 'confirmed',
+            'created_by_user_id' => $_SESSION['user_id'] ?? null,
+        ]);
+        if ($created['ok']) {
+            $newId = (int)$created['appointment_id'];
+            appointmentHistoryLog($newId, 'booked', 'Appointment created at the front desk.', 'patient');
+            notifyAppointmentEvent($newId, 'created', ['event_key' => 'created']);
+            header('Location: appointments.php');
+            exit;
         }
-
-        $stmt->execute();
-        $result = $stmt->get_result()->fetch_assoc();
-
-        if ($result['count'] > 0) {
-            $error = 'Selected time slot is already booked.';
-        } else {
-            $appointment_number = generateAppointmentNumber();
-            $stmt = $db->prepare("INSERT INTO appointments (appointment_number, patient_id, dentist_id, service_id, branch_id, appointment_date, appointment_time, reason_for_visit, status, created_by) 
-                                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)");
-            $stmt->bind_param("siiissssi", $appointment_number, $patient_id, $dentist_id, $service_id, $branch_id, $appointment_date, $appointment_time, $reason_for_visit, $_SESSION['user_id']);
-
-            try {
-                if ($stmt->execute()) {
-                    $success = 'Appointment created successfully!';
-                    header('Location: appointments.php');
-                    exit;
-                }
-            } catch (Exception $e) {
-                error_log('Add appointment error: ' . $e->getMessage());
-            }
-            $error = 'We could not create the appointment. Please try again.';
-        }
+        $error = $created['error'] ?: 'We could not create the appointment. Please try again.';
     }
 }
 

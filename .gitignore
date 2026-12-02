@@ -15,3 +15,6 @@ admin/denthub_clinic.sql
 # OS / Editor
 .DS_Store
 Thumbs.db
+
+# Local database backups
+backup_*.sql

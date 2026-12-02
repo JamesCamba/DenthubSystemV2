@@ -13,9 +13,19 @@ $db = getDB();
 $error = '';
 $success = '';
 
+// Send each role back to its own dashboard.
+if (!function_exists('forcePasswordDashboardUrl')) {
+    function forcePasswordDashboardUrl(): string {
+        $role = $_SESSION['role'] ?? '';
+        if ($role === 'dentist') return '../dentist/dashboard.php';
+        if ($role === 'receptionist') return '../receptionist/dashboard.php';
+        return 'dashboard.php';
+    }
+}
+
 // If flag is not set, go back to dashboard
 if (empty($_SESSION['must_change_password'])) {
-    header('Location: dashboard.php');
+    header('Location: ' . forcePasswordDashboardUrl());
     exit;
 }
 
@@ -39,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($stmt->execute()) {
             $_SESSION['must_change_password'] = false;
             $success = 'Password updated successfully. You can now access the dashboard.';
-            header('Location: dashboard.php');
+            header('Location: ' . forcePasswordDashboardUrl());
             exit;
         } else {
             $error = 'Error updating password. Please try again.';
