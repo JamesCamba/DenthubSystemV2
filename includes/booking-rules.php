@@ -193,10 +193,11 @@ function createAppointmentAtomic(array $data): array
     $pdo = $db->getPDO();
     $appointmentId = 0;
     $number = null;
+    $stage = 'begin_transaction';
 
     try {
         $pdo->beginTransaction();
-
+        $stage = 'advisory_lock';
         // Serialize requests for the same dentist/day. A null dentist locks on
         // the branch/day so "any dentist" bookings cannot collide either.
         $lockKey = $dentistId !== null
@@ -205,6 +206,7 @@ function createAppointmentAtomic(array $data): array
         $lockStmt = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtext(?))');
         $lockStmt->execute([$lockKey]);
 
+        $stage = 'overlap_check';
         if ($dentistId !== null) {
             $overlap = $pdo->prepare(
                 "SELECT 1 FROM appointments
@@ -235,8 +237,9 @@ function createAppointmentAtomic(array $data): array
             $pdo->rollBack();
             return ['ok' => false, 'appointment_id' => 0, 'error' => 'That time slot was just booked. Please choose another time.', 'appointment_number' => null, 'duplicate' => true];
         }
-
+        $stage = 'appointment_number';
         $number = nextAppointmentNumber($pdo);
+        $stage = 'appointment_insert';
         $insert = $pdo->prepare(
             "INSERT INTO appointments
                 (appointment_number, patient_id, dentist_id, service_id, branch_id,
@@ -250,17 +253,32 @@ function createAppointmentAtomic(array $data): array
         $appointmentId = (int)($row['appointment_id'] ?? 0);
         $number = $row['appointment_number'] ?? $number;
 
+        $stage = 'commit';
         $pdo->commit();
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
+        } catch (Throwable $e) {
+            // Capture the original exception before attempting rollback.
+            $state = $e instanceof PDOException
+                ? (string)($e->errorInfo[0] ?? $e->getCode())
+                : (string)$e->getCode();
+
+            $detail = $e instanceof PDOException
+                ? (string)($e->errorInfo[2] ?? $e->getMessage())
+                : $e->getMessage();
+
+            if ($pdo->inTransaction()) {
+                try {
+                    $pdo->rollBack();
+                } catch (Throwable $rollbackError) {
+                    error_log(
+                        'createAppointmentAtomic rollback failed: ' .
+                        $rollbackError->getMessage()
+                    );
+                }
+            }
 
         // 23P01 = exclusion constraint (absolute-timestamp overlap guard),
         // 23505 = unique index. A 23505 on appointment_number is not a slot
         // conflict, so the constraint detail decides the message.
-        $state = $e instanceof PDOException ? (string)($e->errorInfo[0] ?? '') : '';
-        $detail = $e instanceof PDOException ? (string)($e->errorInfo[2] ?? $e->getMessage()) : $e->getMessage();
         $isSlotConflict = $state === '23P01'
             || ($state === '23505' && stripos($detail, 'appointment_number') === false);
 
@@ -273,7 +291,8 @@ function createAppointmentAtomic(array $data): array
         // driver message and the booking context) in the server log, and give
         // the patient a safe message that matches what they can do about it.
         error_log(sprintf(
-            'createAppointmentAtomic failed: sqlstate=%s detail=%s patient=%d dentist=%s service=%d branch=%d date=%s time=%s duration=%d message=%s',
+            'createAppointmentAtomic failed: stage=%s sqlstate=%s detail=%s patient=%d dentist=%s service=%d branch=%d date=%s time=%s duration=%d message=%s',
+            $stage,
             $state !== '' ? $state : 'n/a',
             $detail,
             $patientId,
