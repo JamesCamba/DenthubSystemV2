@@ -233,31 +233,36 @@ class Database {
 
     private function __construct() {
         try {
-            // Build PDO connection string
-            $dsn = sprintf(
-                "pgsql:host=%s;port=%d;dbname=%s;sslmode=%s",
-                DB_HOST,
-                DB_PORT,
-                DB_NAME,
-                DB_SSLMODE
-            );
-
-            $options = [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false,
-            ];
-
-            $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
-            
-            // Wrap PDO in MySQLi-compatible interface
-            $this->connection = new MySQLiCompatibleConnection($pdo);
-            
+            $this->connection = new MySQLiCompatibleConnection(self::createPDO());
         } catch (PDOException $e) {
             die("Database connection error: " . $e->getMessage());
         } catch (Exception $e) {
             die("Database connection error: " . $e->getMessage());
         }
+    }
+
+    /**
+     * Build a new PDO handle from the configured credentials.
+     *
+     * Used by a transactional retry: a connection handed out by a pooler can
+     * arrive with a server-side aborted transaction, which makes every
+     * statement fail with 25P02 no matter what the client sends.
+     */
+    public static function createPDO(): PDO
+    {
+        $dsn = sprintf(
+            "pgsql:host=%s;port=%d;dbname=%s;sslmode=%s",
+            DB_HOST,
+            DB_PORT,
+            DB_NAME,
+            DB_SSLMODE
+        );
+
+        return new PDO($dsn, DB_USER, DB_PASS, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
     }
 
     public static function getInstance() {
