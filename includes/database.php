@@ -244,11 +244,19 @@ class Database {
     /**
      * Build a new PDO handle from the configured credentials.
      *
-     * Used by a transactional retry: a connection handed out by a pooler can
-     * arrive with a server-side aborted transaction, which makes every
-     * statement fail with 25P02 no matter what the client sends.
+     * $emulatePrepares = true keeps every statement on the client side. The
+     * production database is Neon's *pooled* endpoint (PgBouncer, transaction
+     * pooling), which tracks protocol-level prepared statements and renames
+     * them on the server. pdo_pgsql releases a server-side prepared statement
+     * by running `DEALLOCATE pdo_stmt_N`, so that name does not exist there:
+     * the DEALLOCATE fails (SQLSTATE 26000), PostgreSQL aborts the open
+     * transaction, and pdo_pgsql discards the error - the next statement then
+     * fails with 25P02 "current transaction is aborted". Client-side prepares
+     * send plain SQL, so no server-side statement is created and nothing is
+     * deallocated inside a transaction. Use it for every explicit transaction
+     * that runs through the pooled endpoint.
      */
-    public static function createPDO(): PDO
+    public static function createPDO(bool $emulatePrepares = false): PDO
     {
         $dsn = sprintf(
             "pgsql:host=%s;port=%d;dbname=%s;sslmode=%s",
@@ -261,7 +269,7 @@ class Database {
         return new PDO($dsn, DB_USER, DB_PASS, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_EMULATE_PREPARES => $emulatePrepares,
         ]);
     }
 

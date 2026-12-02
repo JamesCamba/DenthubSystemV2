@@ -230,7 +230,6 @@ function nextAppointmentNumber(PDO $pdo): string
  */
 function createAppointmentAtomic(array $data): array
 {
-    $db = getDB();
     $check = validateBookingRequest($data);
     if (!$check['ok']) {
         return ['ok' => false, 'appointment_id' => 0, 'error' => $check['error'], 'appointment_number' => null, 'duplicate' => false];
@@ -247,7 +246,17 @@ function createAppointmentAtomic(array $data): array
     $createdBy = !empty($data['created_by_user_id']) ? (int)$data['created_by_user_id'] : null;
     $duration = max(5, (int)($check['service']['duration_minutes'] ?? 30));
 
-    $pdo = $db->getPDO();
+    // Run the transaction on its own connection with client-side (emulated)
+    // prepares. pdo_pgsql releases every server-side prepared statement by
+    // running `DEALLOCATE pdo_stmt_N`. Neon's pooled endpoint (PgBouncer,
+    // transaction pooling) tracks protocol-level prepared statements and
+    // renames them on the server, so that DEALLOCATE fails (SQLSTATE 26000);
+    // PostgreSQL aborts the open transaction, pdo_pgsql discards the error,
+    // and the statement that follows fails with 25P02 - which is why the
+    // booking used to die on the statement after the advisory lock. Emulated
+    // prepares create no server-side statement, so nothing is deallocated
+    // inside the transaction.
+    $pdo = Database::createPDO(true);
 
     // A failed attempt is always rolled back, so nothing is written and one
     // clean retry cannot double-book. The retry only runs for 25P02, i.e. a
@@ -260,6 +269,12 @@ function createAppointmentAtomic(array $data): array
 
         try {
             $pdo->beginTransaction();
+
+            // A pooled session that arrives in an aborted transaction fails
+            // every statement with 25P02; report that against this stage
+            // instead of the first booking statement.
+            $stage = 'begin_transaction_probe';
+            bookingStatement($pdo, 'SELECT 1')->fetchColumn();
 
             $stage = 'advisory_lock';
             // Serialize requests for the same dentist/day. A null dentist locks on
@@ -392,7 +407,7 @@ function createAppointmentAtomic(array $data): array
                 // written; retry once on a brand new connection.
                 error_log('createAppointmentAtomic: transaction was already aborted before stage ' . $stage . '; retrying once on a fresh connection');
                 try {
-                    $pdo = Database::createPDO();
+                    $pdo = Database::createPDO(true);
                 } catch (Throwable $connectionError) {
                     error_log('createAppointmentAtomic: fresh connection failed, reusing the current one: ' . $connectionError->getMessage());
                 }
