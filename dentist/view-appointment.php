@@ -141,7 +141,7 @@ $recordPatientView = false;
                         <h5 class="mb-0">Appointment Information</h5>
                     </div>
                     <div class="card-body">
-                        <form method="POST" action="" data-status-form data-appointment-ref="<?php echo htmlspecialchars($appointment['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($appointment['status']); ?>">
+                        <form method="POST" action="" data-status-form data-appointment-ref="<?php echo htmlspecialchars($appointment['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($appointment['status']); ?>" data-patient-name="<?php echo htmlspecialchars(trim($appointment['first_name'] . ' ' . $appointment['last_name'])); ?>" data-appointment-schedule="<?php echo htmlspecialchars(formatDate($appointment['appointment_date']) . ' at ' . formatTime($appointment['appointment_time'])); ?>">
                             <div class="row mb-3">
                                 <div class="col-sm-4"><strong>Reference Number:</strong></div>
                                 <div class="col-sm-8"><code><?php echo htmlspecialchars($appointment['appointment_number']); ?></code></div>

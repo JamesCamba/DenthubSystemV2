@@ -211,14 +211,16 @@ function renderDentistRows(array $rows, string $returnUrl, string $dentistName):
             }
             $ref = htmlspecialchars($row['appointment_number']);
             $current = htmlspecialchars($row['status']);
+            $patientName = htmlspecialchars(trim($row['first_name'] . ' ' . $row['last_name']));
+            $schedule = htmlspecialchars(formatDate($row['appointment_date']) . ' at ' . formatTime($row['appointment_time']));
             $html .= '<form method="POST" action="' . htmlspecialchars($returnUrl) . '" class="dh-status-form"'
-                . ' data-status-form data-appointment-ref="' . $ref . '" data-current-status="' . $current . '">'
+                . ' data-status-form data-appointment-ref="' . $ref . '" data-current-status="' . $current . '"'
+                . ' data-patient-name="' . $patientName . '" data-appointment-schedule="' . $schedule . '">'
                 . '<input type="hidden" name="appointment_id" value="' . (int)$row['appointment_id'] . '">'
                 . csrfField()
                 . '<input type="hidden" name="update_status" value="1">'
                 . '<select name="status" class="form-select form-select-sm" aria-label="Status for ' . $ref . '">'
                 . $optionsHtml . '</select>'
-                . '<button type="submit" class="btn btn-sm btn-primary">Update</button>'
                 . '</form>';
         }
         $html .= '</td>';

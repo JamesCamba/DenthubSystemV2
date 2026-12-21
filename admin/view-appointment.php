@@ -154,7 +154,7 @@ $recordPatientView = false;
                             <div class="col-sm-4"><strong>Branch:</strong></div>
                             <div class="col-sm-8"><?php echo htmlspecialchars($appointment['branch_name'] ?? ''); ?></div>
                         </div>
-                        <form method="POST" action="" data-status-form data-appointment-ref="<?php echo htmlspecialchars($appointment['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($appointment['status']); ?>">
+                        <form method="POST" action="" data-status-form data-appointment-ref="<?php echo htmlspecialchars($appointment['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($appointment['status']); ?>" data-patient-name="<?php echo htmlspecialchars(trim($appointment['first_name'] . ' ' . $appointment['last_name'])); ?>" data-appointment-schedule="<?php echo htmlspecialchars(formatDate($appointment['appointment_date']) . ' at ' . formatTime($appointment['appointment_time'])); ?>">
                             <div class="row mb-3">
                                 <div class="col-sm-4"><strong>Status:</strong></div>
                                 <div class="col-sm-8">

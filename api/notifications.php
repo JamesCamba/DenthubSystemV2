@@ -67,11 +67,21 @@ try {
 
 function notificationTimeAgo(string $timestamp): string
 {
-    $ts = strtotime($timestamp);
-    if (!$ts) {
+    $timestamp = trim($timestamp);
+    if ($timestamp === '') {
         return '';
     }
-    $diff = time() - $ts;
+    try {
+        // PostgreSQL TIMESTAMP columns (created_at) store UTC wall-clock values
+        // from CURRENT_TIMESTAMP, the same convention used by
+        // formatDateTimeUtcToApp(). Parse the value as UTC once, then compare
+        // against the real current time; never reinterpret it as local time.
+        $utcTs = new DateTimeImmutable($timestamp, new DateTimeZone('UTC'));
+        $appTz = new DateTimeZone(defined('TIMEZONE') ? TIMEZONE : 'Asia/Manila');
+    } catch (Exception $e) {
+        return '';
+    }
+    $diff = max(0, time() - $utcTs->getTimestamp());
     if ($diff < 60) {
         return 'Just now';
     }
@@ -84,5 +94,5 @@ function notificationTimeAgo(string $timestamp): string
     if ($diff < 604800) {
         return (int)floor($diff / 86400) . 'd ago';
     }
-    return date('M j, Y', $ts);
+    return $utcTs->setTimezone($appTz)->format('M j, Y');
 }

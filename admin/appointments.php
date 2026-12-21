@@ -245,7 +245,7 @@ $appointments = $stmt->get_result();
                                                     <?php echo ucfirst(str_replace('_', ' ', $apt['status'])); ?>
                                                 </span>
                                             <?php else: ?>
-                                                <form method="POST" action="" class="dh-status-form" id="statusForm<?php echo $apt['appointment_id']; ?>" data-status-form data-appointment-ref="<?php echo htmlspecialchars($apt['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($apt['status']); ?>">
+                                                <form method="POST" action="" class="dh-status-form" id="statusForm<?php echo $apt['appointment_id']; ?>" data-status-form data-appointment-ref="<?php echo htmlspecialchars($apt['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($apt['status']); ?>" data-patient-name="<?php echo htmlspecialchars(trim($apt['first_name'] . ' ' . $apt['last_name'])); ?>" data-appointment-schedule="<?php echo htmlspecialchars(formatDate($apt['appointment_date']) . ' at ' . formatTime($apt['appointment_time'])); ?>">
                                                     <input type="hidden" name="appointment_id" value="<?php echo $apt['appointment_id']; ?>">
                                                     <?php echo csrfField(); ?>
                                                     <select name="status" class="form-select form-select-sm" aria-label="Status for <?php echo htmlspecialchars($apt['appointment_number']); ?>">
@@ -256,7 +256,6 @@ $appointments = $stmt->get_result();
                                                         <?php endforeach; ?>
                                                     </select>
                                                     <input type="hidden" name="update_status" value="1">
-                                                    <button type="submit" class="btn btn-sm btn-primary">Update</button>
                                                 </form>
                                             <?php endif; ?>
                                         </td>

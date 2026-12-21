@@ -131,7 +131,7 @@ $user = getCurrentUser();
                         </dl>
 
                         <hr>
-                        <form method="POST" data-status-form data-appointment-ref="<?php echo htmlspecialchars($appointment['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($appointment['status']); ?>">
+                        <form method="POST" data-status-form data-appointment-ref="<?php echo htmlspecialchars($appointment['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($appointment['status']); ?>" data-patient-name="<?php echo htmlspecialchars(trim($appointment['first_name'] . ' ' . $appointment['last_name'])); ?>" data-appointment-schedule="<?php echo htmlspecialchars(formatDate($appointment['appointment_date']) . ' at ' . formatTime($appointment['appointment_time'])); ?>">
                             <div class="row g-2 align-items-end">
                                 <div class="col-sm-5">
                                     <label class="form-label">Status</label>

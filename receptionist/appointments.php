@@ -249,7 +249,7 @@ $returnUrl = 'appointments.php' . ($returnQuery ? '?' . http_build_query($return
                                     <?php if ($isLocked): ?>
                                         <span class="badge bg-<?php echo getStatusBadge($row['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?></span>
                                     <?php else: ?>
-                                        <form method="POST" action="<?php echo htmlspecialchars($returnUrl); ?>" class="dh-status-form" data-status-form data-appointment-ref="<?php echo htmlspecialchars($row['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($row['status']); ?>">
+                                        <form method="POST" action="<?php echo htmlspecialchars($returnUrl); ?>" class="dh-status-form" data-status-form data-appointment-ref="<?php echo htmlspecialchars($row['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($row['status']); ?>" data-patient-name="<?php echo htmlspecialchars(trim($row['first_name'] . ' ' . $row['last_name'])); ?>" data-appointment-schedule="<?php echo htmlspecialchars(formatDate($row['appointment_date']) . ' at ' . formatTime($row['appointment_time'])); ?>">
                                             <input type="hidden" name="appointment_id" value="<?php echo (int)$row['appointment_id']; ?>">
                                             <?php echo csrfField(); ?>
                                             <input type="hidden" name="update_status" value="1">
@@ -258,7 +258,6 @@ $returnUrl = 'appointments.php' . ($returnQuery ? '?' . http_build_query($return
                                                     <option value="<?php echo htmlspecialchars($value); ?>" <?php echo $row['status'] === $value ? 'selected' : ''; ?>><?php echo htmlspecialchars($label); ?></option>
                                                 <?php endforeach; ?>
                                             </select>
-                                            <button type="submit" class="btn btn-sm btn-primary">Update</button>
                                         </form>
                                     <?php endif; ?>
                                 </td>
