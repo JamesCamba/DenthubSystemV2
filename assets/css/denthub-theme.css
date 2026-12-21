@@ -2503,6 +2503,88 @@ body.denthub-app .dh-tr-history-details {
     overflow-wrap: anywhere;
 }
 
+/* Appointment status update control and confirmation modal */
+body.denthub-app .dh-status-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    min-width: 190px;
+}
+
+body.denthub-app .dh-status-form .form-select {
+    flex: 1 1 120px;
+    min-width: 120px;
+}
+
+body.denthub-app .dh-status-form .btn {
+    white-space: nowrap;
+}
+
+body.denthub-app .dh-status-modal .modal-content {
+    border-color: rgba(34, 211, 238, 0.35);
+    box-shadow: 0 24px 60px rgba(2, 6, 23, 0.65), 0 0 0 1px rgba(34, 211, 238, 0.12);
+}
+
+body.denthub-app .dh-status-modal .modal-header i {
+    color: var(--a-cyan, #22D3EE);
+}
+
+body.denthub-app .dh-status-modal-summary {
+    display: grid;
+    gap: 0.55rem;
+}
+
+body.denthub-app .dh-status-modal-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--a-border, #1E293B);
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.45);
+}
+
+body.denthub-app .dh-status-modal-row dt {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #8A99AE;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+body.denthub-app .dh-status-modal-row dd {
+    margin: 0;
+    color: #F2F7FD;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+body.denthub-app .dh-status-modal-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid rgba(34, 211, 238, 0.45);
+    background: rgba(34, 211, 238, 0.12);
+    color: #CFFAFE;
+    font-size: 0.8rem;
+}
+
+body.denthub-app .dh-status-modal-busy .btn-close {
+    pointer-events: none;
+    opacity: 0.4;
+}
+
+@media (max-width: 575.98px) {
+    body.denthub-app .dh-status-modal-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+    }
+}
+
 body.denthub-app .dh-detail-list dt {
     color: #8A99AE;
     font-weight: 600;

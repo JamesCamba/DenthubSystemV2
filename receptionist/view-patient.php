@@ -146,7 +146,7 @@ $imagesByRecord = treatmentImagesForRecords(array_map(function ($r) { return (in
                                 <header class="dh-tr-record-head">
                                     <div>
                                         <strong><?php echo htmlspecialchars($record['service_name']); ?></strong>
-                                        <span class="text-muted small d-block"><?php echo htmlspecialchars(formatDateTimeUtcToApp($record['created_at'])); ?> · <?php echo htmlspecialchars($record['created_by_name'] ?: 'Staff'); ?></span>
+                                        <span class="text-muted small d-block"><?php echo htmlspecialchars(formatDateTimeUtcToApp($record['created_at'])); ?> · <?php echo htmlspecialchars(treatmentCreatorLabel($record)); ?></span>
                                     </div>
                                     <?php if (!empty($record['follow_up_date'])): ?>
                                         <span class="badge bg-info text-dark">Follow-up <?php echo formatDate($record['follow_up_date']); ?></span>

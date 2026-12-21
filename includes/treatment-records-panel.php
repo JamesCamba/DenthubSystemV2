@@ -73,7 +73,7 @@ $services = getServices();
                             <span class="text-muted small d-block">
                                 <?php echo htmlspecialchars(formatDateTimeUtcToApp($record['created_at'])); ?>
                                 <?php if (!$recordPatientView): ?>
-                                    · by <?php echo htmlspecialchars($record['created_by_name'] ?: 'Staff'); ?> (<?php echo htmlspecialchars(ucfirst((string)$record['created_by_role'])); ?>)
+                                    · <?php echo htmlspecialchars(treatmentCreatorLabel($record)); ?>
                                 <?php endif; ?>
                             </span>
                         </div>

@@ -37,17 +37,26 @@ if (!$appointment) {
 
 $recordMessage = null;
 $reschedule_error = '';
+$status_error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
-    $status = sanitize($_POST['status']);
-    $notes = sanitize($_POST['notes'] ?? '');
-    $current_status = $appointment['status'];
-    $allowed_statuses = array_keys(getAvailableStatusOptions($current_status, $appointment['appointment_date']));
-    if (in_array($status, $allowed_statuses, true) && updateAppointmentStatus($appointment_id, $status, $notes, $_SESSION['user_id'] ?? null)) {
-        header('Location: view-appointment.php?id=' . $appointment_id . '&updated=1');
-        exit;
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $status_error = 'Security check failed. Please refresh the page and try again.';
+    } else {
+        $status = sanitize($_POST['status']);
+        $notes = sanitize($_POST['notes'] ?? '');
+        $current_status = $appointment['status'];
+        if ($status === $current_status) {
+            header('Location: view-appointment.php?id=' . $appointment_id . '&unchanged=1');
+            exit;
+        }
+        $allowed_statuses = array_keys(getAvailableStatusOptions($current_status, $appointment['appointment_date']));
+        if (in_array($status, $allowed_statuses, true) && updateAppointmentStatus($appointment_id, $status, $notes, $_SESSION['user_id'] ?? null)) {
+            header('Location: view-appointment.php?id=' . $appointment_id . '&updated=1');
+            exit;
+        }
+        $status_error = 'That status change is not allowed.';
     }
-    $reschedule_error = 'That status change is not allowed.';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
@@ -93,6 +102,12 @@ $user = getCurrentUser();
         <?php if (isset($_GET['updated'])): ?>
             <div class="alert alert-success alert-dismissible fade show">Appointment status updated.<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
         <?php endif; ?>
+        <?php if (isset($_GET['unchanged'])): ?>
+            <div class="alert alert-info alert-dismissible fade show">No changes were made; the appointment already has this status.<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        <?php endif; ?>
+        <?php if ($status_error !== ''): ?>
+            <div class="alert alert-danger alert-dismissible fade show"><?php echo htmlspecialchars($status_error); ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        <?php endif; ?>
         <?php if (isset($_GET['rescheduled'])): ?>
             <div class="alert alert-success alert-dismissible fade show">Appointment rescheduled. The patient and dentist have been notified.<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
         <?php endif; ?>
@@ -116,7 +131,7 @@ $user = getCurrentUser();
                         </dl>
 
                         <hr>
-                        <form method="POST" onsubmit="return confirm('Change this appointment status? The patient will be notified.');">
+                        <form method="POST" data-status-form data-appointment-ref="<?php echo htmlspecialchars($appointment['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($appointment['status']); ?>">
                             <div class="row g-2 align-items-end">
                                 <div class="col-sm-5">
                                     <label class="form-label">Status</label>
@@ -140,6 +155,7 @@ $user = getCurrentUser();
                                     <input type="text" class="form-control" name="notes" maxlength="500" value="<?php echo htmlspecialchars($appointment['notes'] ?? ''); ?>">
                                 </div>
                                 <div class="col-12">
+                                    <?php echo csrfField(); ?>
                                     <input type="hidden" name="update_status" value="1">
                                     <button class="btn btn-primary btn-sm">Update status</button>
                                 </div>
@@ -192,6 +208,7 @@ $user = getCurrentUser();
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <?php include '../includes/status-confirm-modal.php'; ?>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             var dateInput = document.getElementById('reschedule_date');

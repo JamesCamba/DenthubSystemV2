@@ -13,8 +13,84 @@ $db = getDB();
 $branchId = (int)($_SESSION['branch_id'] ?? 0);
 $user = getCurrentUser();
 
+function recFilterQuery(): array
+{
+    $query = [];
+    foreach (['q', 'status', 'date'] as $key) {
+        if (isset($_GET[$key]) && $_GET[$key] !== '') {
+            $query[$key] = (string)$_GET[$key];
+        }
+    }
+    if ((int)($_GET['page'] ?? 1) > 1) {
+        $query['page'] = (int)$_GET['page'];
+    }
+    return $query;
+}
+
+function recPageUrl(array $overrides): string
+{
+    $base = $_GET;
+    unset($base['updated'], $base['error']);
+    $query = array_merge($base, $overrides);
+    foreach ($query as $key => $value) {
+        if ($value === '' || $value === null) {
+            unset($query[$key]);
+        }
+    }
+    return '?' . http_build_query($query);
+}
+
+// Direct status update from the listing (branch scoped).
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $query = recFilterQuery();
+        $query['error'] = 'csrf';
+        header('Location: appointments.php?' . http_build_query($query));
+        exit;
+    }
+
+    $appointment_id = (int)($_POST['appointment_id'] ?? 0);
+    $new_status = (string)($_POST['status'] ?? '');
+    $notes = array_key_exists('notes', $_POST) ? sanitize((string)$_POST['notes']) : null;
+
+    $checkStmt = $db->prepare('SELECT appointment_id, status, appointment_date FROM appointments WHERE appointment_id = ? AND branch_id = ?');
+    $checkStmt->bind_param('ii', $appointment_id, $branchId);
+    $checkStmt->execute();
+    $target = $checkStmt->get_result()->fetch_assoc();
+
+    $updated = false;
+    $unchanged = false;
+    if ($target) {
+        if ($new_status === $target['status']) {
+            $unchanged = true;
+        } else {
+            $allowed = array_keys(getAvailableStatusOptions($target['status'], $target['appointment_date']));
+            if (in_array($new_status, $allowed, true)) {
+                $updated = updateAppointmentStatus($appointment_id, $new_status, $notes, $_SESSION['user_id'] ?? null);
+            }
+        }
+    }
+
+    $query = recFilterQuery();
+    if ($unchanged) {
+        $query['unchanged'] = '1';
+    } elseif ($updated) {
+        $query['updated'] = '1';
+    } else {
+        $query['error'] = 'invalid';
+    }
+    header('Location: appointments.php?' . http_build_query($query));
+    exit;
+}
+
 $status = $_GET['status'] ?? '';
-$date = $_GET['date'] ?? '';
+if (!in_array($status, ['pending', 'confirmed', 'completed', 'cancelled', 'no_show'], true)) {
+    $status = '';
+}
+$date = (string)($_GET['date'] ?? '');
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+    $date = '';
+}
 $search = trim((string)($_GET['q'] ?? ''));
 $page = max(1, (int)($_GET['page'] ?? 1));
 $perPage = 12;
@@ -23,21 +99,21 @@ $where = ['a.branch_id = ?'];
 $params = [$branchId];
 $types = 'i';
 
-if (in_array($status, ['pending', 'confirmed', 'completed', 'cancelled', 'no_show'], true)) {
+if ($status !== '') {
     $where[] = 'a.status = ?';
     $params[] = $status;
     $types .= 's';
 }
-if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+if ($date !== '') {
     $where[] = 'a.appointment_date = ?';
     $params[] = $date;
     $types .= 's';
 }
 if ($search !== '') {
-    $where[] = "(p.first_name ILIKE ? OR p.last_name ILIKE ? OR p.patient_number ILIKE ? OR a.appointment_number ILIKE ?)";
+    $where[] = "(p.first_name ILIKE ? OR p.last_name ILIKE ? OR (p.first_name || ' ' || p.last_name) ILIKE ? OR p.patient_number ILIKE ? OR a.appointment_number ILIKE ?)";
     $like = '%' . $search . '%';
-    array_push($params, $like, $like, $like, $like);
-    $types .= 'ssss';
+    array_push($params, $like, $like, $like, $like, $like);
+    $types .= 'sssss';
 }
 $whereSql = implode(' AND ', $where);
 
@@ -68,11 +144,15 @@ while ($row = $res->fetch_assoc()) {
     $rows[] = $row;
 }
 
-function recPageUrl(array $overrides): string
-{
-    $query = array_merge($_GET, $overrides);
-    return '?' . http_build_query($query);
-}
+$returnQuery = array_filter([
+    'q' => $search,
+    'status' => $status,
+    'date' => $date,
+    'page' => $page > 1 ? $page : null,
+], function ($value) {
+    return $value !== '' && $value !== null;
+});
+$returnUrl = 'appointments.php' . ($returnQuery ? '?' . http_build_query($returnQuery) : '');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -92,6 +172,25 @@ function recPageUrl(array $overrides): string
     <main class="denthub-main">
     <div class="container-fluid py-4">
         <h1 class="denthub-page-title mb-4"><i class="bi bi-calendar-check me-2"></i>Appointments</h1>
+
+        <?php if (isset($_GET['updated'])): ?>
+            <div class="alert alert-success alert-dismissible fade show">
+                Appointment status updated successfully.
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
+        <?php if (isset($_GET['unchanged'])): ?>
+            <div class="alert alert-info alert-dismissible fade show">
+                No changes were made; the appointment already has this status.
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
+        <?php if (isset($_GET['error'])): ?>
+            <div class="alert alert-danger alert-dismissible fade show">
+                <?php echo (($_GET['error'] ?? '') === 'csrf') ? 'Security check failed. Please refresh the page and try again.' : 'That status change is not allowed.'; ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
 
         <form class="card card-body mb-4 dh-rec-filters" method="GET">
             <div class="row g-2 align-items-end">
@@ -133,6 +232,10 @@ function recPageUrl(array $overrides): string
                             <tr><td colspan="7" class="text-center text-muted py-4">No appointments match these filters.</td></tr>
                         <?php endif; ?>
                         <?php foreach ($rows as $row): ?>
+                            <?php
+                            $statusOptions = getAvailableStatusOptions($row['status'], $row['appointment_date']);
+                            $isLocked = in_array($row['status'], ['completed', 'cancelled', 'no_show'], true) || count($statusOptions) <= 1;
+                            ?>
                             <tr>
                                 <td><code><?php echo htmlspecialchars($row['appointment_number']); ?></code></td>
                                 <td>
@@ -142,7 +245,23 @@ function recPageUrl(array $overrides): string
                                 <td class="text-nowrap"><?php echo formatDate($row['appointment_date']); ?><span class="d-block small text-muted"><?php echo formatTime($row['appointment_time']); ?></span></td>
                                 <td><?php echo htmlspecialchars($row['service_name']); ?></td>
                                 <td><?php echo htmlspecialchars($row['dentist_name'] ?: 'Any'); ?></td>
-                                <td><span class="badge bg-<?php echo getStatusBadge($row['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?></span></td>
+                                <td>
+                                    <?php if ($isLocked): ?>
+                                        <span class="badge bg-<?php echo getStatusBadge($row['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?></span>
+                                    <?php else: ?>
+                                        <form method="POST" action="<?php echo htmlspecialchars($returnUrl); ?>" class="dh-status-form" data-status-form data-appointment-ref="<?php echo htmlspecialchars($row['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($row['status']); ?>">
+                                            <input type="hidden" name="appointment_id" value="<?php echo (int)$row['appointment_id']; ?>">
+                                            <?php echo csrfField(); ?>
+                                            <input type="hidden" name="update_status" value="1">
+                                            <select name="status" class="form-select form-select-sm" aria-label="Status for <?php echo htmlspecialchars($row['appointment_number']); ?>">
+                                                <?php foreach ($statusOptions as $value => $label): ?>
+                                                    <option value="<?php echo htmlspecialchars($value); ?>" <?php echo $row['status'] === $value ? 'selected' : ''; ?>><?php echo htmlspecialchars($label); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-primary">Update</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="view-appointment.php?id=<?php echo (int)$row['appointment_id']; ?>">View</a></td>
                             </tr>
                         <?php endforeach; ?>
@@ -164,5 +283,6 @@ function recPageUrl(array $overrides): string
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <?php include '../includes/status-confirm-modal.php'; ?>
 </body>
 </html>

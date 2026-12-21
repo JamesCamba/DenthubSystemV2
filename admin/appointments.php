@@ -16,8 +16,27 @@ autoUpdateOverdueAppointments();
 
 // Handle status update using centralized rules
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
-    $appointment_id = intval($_POST['appointment_id']);
-    $status = sanitize($_POST['status']);
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        header('Location: appointments.php?error=csrf');
+        exit;
+    }
+
+    $appointment_id = (int)($_POST['appointment_id'] ?? 0);
+    $status = sanitize((string)($_POST['status'] ?? ''));
+
+    $checkStmt = $db->prepare('SELECT status FROM appointments WHERE appointment_id = ?');
+    $checkStmt->bind_param('i', $appointment_id);
+    $checkStmt->execute();
+    $target = $checkStmt->get_result()->fetch_assoc();
+
+    if (!$target) {
+        header('Location: appointments.php?error=invalid_status');
+        exit;
+    }
+    if ($status === $target['status']) {
+        header('Location: appointments.php?unchanged=1');
+        exit;
+    }
 
     if (updateAppointmentStatus($appointment_id, $status, null, $_SESSION['user_id'] ?? null)) {
         header('Location: appointments.php?updated=1');
@@ -130,6 +149,18 @@ $appointments = $stmt->get_result();
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         <?php endif; ?>
+        <?php if (isset($_GET['unchanged'])): ?>
+            <div class="alert alert-info alert-dismissible fade show">
+                No changes were made; the appointment already has this status.
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
+        <?php if (isset($_GET['error'])): ?>
+            <div class="alert alert-danger alert-dismissible fade show">
+                <?php echo (($_GET['error'] ?? '') === 'csrf') ? 'Security check failed. Please refresh the page and try again.' : 'That status change is not allowed.'; ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
 
         <!-- Filters -->
         <div class="card mb-4">
@@ -207,16 +238,17 @@ $appointments = $stmt->get_result();
                                         <td>
                                             <?php 
                                             $statusOptions = getAvailableStatusOptions($apt['status'], $apt['appointment_date']);
-                                            $isLocked = in_array($apt['status'], ['completed', 'cancelled', 'no_show']);
+                                            $isLocked = in_array($apt['status'], ['completed', 'cancelled', 'no_show'], true) || count($statusOptions) <= 1;
                                             ?>
                                             <?php if ($isLocked): ?>
                                                 <span class="badge bg-<?php echo getStatusBadge($apt['status']); ?>">
                                                     <?php echo ucfirst(str_replace('_', ' ', $apt['status'])); ?>
                                                 </span>
                                             <?php else: ?>
-                                                <form method="POST" action="" class="d-inline" id="statusForm<?php echo $apt['appointment_id']; ?>">
+                                                <form method="POST" action="" class="dh-status-form" id="statusForm<?php echo $apt['appointment_id']; ?>" data-status-form data-appointment-ref="<?php echo htmlspecialchars($apt['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($apt['status']); ?>">
                                                     <input type="hidden" name="appointment_id" value="<?php echo $apt['appointment_id']; ?>">
-                                                    <select name="status" class="form-select form-select-sm" data-current="<?php echo htmlspecialchars($apt['status']); ?>" onchange="if(confirm('Are you sure you want to change this appointment status? The patient will be notified by email.')) { this.form.submit(); } else { this.value = this.getAttribute('data-current'); }">
+                                                    <?php echo csrfField(); ?>
+                                                    <select name="status" class="form-select form-select-sm" aria-label="Status for <?php echo htmlspecialchars($apt['appointment_number']); ?>">
                                                         <?php foreach ($statusOptions as $value => $label): ?>
                                                             <option value="<?php echo $value; ?>" <?php echo $apt['status'] === $value ? 'selected' : ''; ?>>
                                                                 <?php echo $label; ?>
@@ -224,6 +256,7 @@ $appointments = $stmt->get_result();
                                                         <?php endforeach; ?>
                                                     </select>
                                                     <input type="hidden" name="update_status" value="1">
+                                                    <button type="submit" class="btn btn-sm btn-primary">Update</button>
                                                 </form>
                                             <?php endif; ?>
                                         </td>
@@ -248,6 +281,7 @@ $appointments = $stmt->get_result();
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <?php include '../includes/status-confirm-modal.php'; ?>
     <script>
         // Auto-submit filters for real-time updates
         (function() {

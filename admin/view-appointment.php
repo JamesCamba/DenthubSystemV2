@@ -31,17 +31,26 @@ if (!$appointment) {
     exit;
 }
 
+$status_error = '';
+
 // Handle status update (use centralized function so confirmation/cancellation emails are sent)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
-    $status = sanitize($_POST['status']);
-    $notes = sanitize($_POST['notes'] ?? '');
-    
-    $current_status = $appointment['status'];
-    $allowed_statuses = array_keys(getAvailableStatusOptions($current_status, $appointment['appointment_date']));
-    
-    if (in_array($status, $allowed_statuses) && updateAppointmentStatus($appointment_id, $status, $notes, $_SESSION['user_id'] ?? null)) {
-        header('Location: view-appointment.php?id=' . $appointment_id . '&updated=1');
-        exit;
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $status_error = 'Security check failed. Please refresh the page and try again.';
+    } else {
+        $status = sanitize($_POST['status']);
+        $notes = sanitize($_POST['notes'] ?? '');
+        $current_status = $appointment['status'];
+        if ($status === $current_status) {
+            header('Location: view-appointment.php?id=' . $appointment_id . '&unchanged=1');
+            exit;
+        }
+        $allowed_statuses = array_keys(getAvailableStatusOptions($current_status, $appointment['appointment_date']));
+        if (in_array($status, $allowed_statuses) && updateAppointmentStatus($appointment_id, $status, $notes, $_SESSION['user_id'] ?? null)) {
+            header('Location: view-appointment.php?id=' . $appointment_id . '&updated=1');
+            exit;
+        }
+        $status_error = 'That status change is not allowed.';
     }
 }
 
@@ -93,6 +102,18 @@ $recordPatientView = false;
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         <?php endif; ?>
+        <?php if (isset($_GET['unchanged'])): ?>
+            <div class="alert alert-info alert-dismissible fade show">
+                No changes were made; the appointment already has this status.
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
+        <?php if ($status_error !== ''): ?>
+            <div class="alert alert-danger alert-dismissible fade show">
+                <?php echo htmlspecialchars($status_error); ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
         <?php if (isset($_GET['rescheduled'])): ?>
             <div class="alert alert-success alert-dismissible fade show">
                 Appointment rescheduled successfully. Patient has been notified.
@@ -133,7 +154,7 @@ $recordPatientView = false;
                             <div class="col-sm-4"><strong>Branch:</strong></div>
                             <div class="col-sm-8"><?php echo htmlspecialchars($appointment['branch_name'] ?? ''); ?></div>
                         </div>
-                        <form method="POST" action="" onsubmit="return confirm('Are you sure you want to change the appointment status? This will notify the patient by email.');">
+                        <form method="POST" action="" data-status-form data-appointment-ref="<?php echo htmlspecialchars($appointment['appointment_number']); ?>" data-current-status="<?php echo htmlspecialchars($appointment['status']); ?>">
                             <div class="row mb-3">
                                 <div class="col-sm-4"><strong>Status:</strong></div>
                                 <div class="col-sm-8">
@@ -167,6 +188,7 @@ $recordPatientView = false;
                             <div class="row">
                                 <div class="col-sm-4"></div>
                                 <div class="col-sm-8">
+                                    <?php echo csrfField(); ?>
                                     <input type="hidden" name="update_status" value="1">
                                     <button type="submit" class="btn btn-primary">Update Status</button>
                                 </div>
@@ -259,6 +281,7 @@ $recordPatientView = false;
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <?php include '../includes/status-confirm-modal.php'; ?>
     <script>
         document.addEventListener('click', function (e) {
             const btn = e.target.closest('.sensitive-toggle');

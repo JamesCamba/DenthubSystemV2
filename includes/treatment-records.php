@@ -25,6 +25,33 @@ function treatmentCanWrite(): bool
     return isset($_SESSION['role']) && in_array($_SESSION['role'], ['dentist', 'receptionist', 'admin'], true);
 }
 
+/** Human-readable role label for treatment record attribution. */
+function treatmentRoleLabel($role): string
+{
+    $role = strtolower(trim((string)$role));
+    $labels = [
+        'admin' => 'Admin',
+        'dentist' => 'Dentist',
+        'receptionist' => 'Receptionist',
+        'staff' => 'Staff',
+        'patient' => 'Patient',
+    ];
+    if (isset($labels[$role])) {
+        return $labels[$role];
+    }
+    return $role !== '' ? ucfirst(str_replace('_', ' ', $role)) : 'Staff';
+}
+
+/** "by Name (Role)" label using the creator stored on the record. */
+function treatmentCreatorLabel(array $record): string
+{
+    $name = trim((string)($record['created_by_name'] ?? ''));
+    if ($name === '') {
+        $name = 'Staff';
+    }
+    return 'by ' . $name . ' (' . treatmentRoleLabel($record['created_by_role'] ?? '') . ')';
+}
+
 /**
  * Load an appointment with the contextual fields needed for authorization.
  */
