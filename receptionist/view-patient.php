@@ -8,6 +8,7 @@ require_once '../includes/functions.php';
 require_once '../includes/auth.php';
 require_once '../includes/notifications.php';
 require_once '../includes/treatment-records.php';
+require_once '../includes/treatment-media.php';
 
 requireRole('receptionist');
 
@@ -154,15 +155,7 @@ $imagesByRecord = treatmentImagesForRecords(array_map(function ($r) { return (in
                                 </header>
                                 <p class="dh-tr-details"><?php echo nl2br(htmlspecialchars($record['treatment_details'])); ?></p>
                                 <?php if (!empty($record['notes'])): ?><p class="dh-tr-notes"><strong>Notes:</strong> <?php echo nl2br(htmlspecialchars($record['notes'])); ?></p><?php endif; ?>
-                                <?php if ($images): ?>
-                                    <div class="dh-tr-thumbs">
-                                        <?php foreach ($images as $image): ?>
-                                            <a href="../api/treatment-image.php?id=<?php echo (int)$image['image_id']; ?>" target="_blank" rel="noopener" class="dh-tr-thumb">
-                                                <img src="../api/treatment-image.php?id=<?php echo (int)$image['image_id']; ?>" alt="<?php echo $image['image_kind'] === 'before' ? 'Before' : 'After'; ?> procedure image" loading="lazy">
-                                            </a>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php endif; ?>
+                                <?php echo treatmentMediaGallery($images, false, (string)$record['service_name']); ?>
                             </article>
                         <?php endforeach; ?>
                     </div>
@@ -172,6 +165,7 @@ $imagesByRecord = treatmentImagesForRecords(array_map(function ($r) { return (in
     </div>
     </main>
 
+    <?php echo treatmentMediaAssets(false); ?>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

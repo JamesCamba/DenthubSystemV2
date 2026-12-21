@@ -15,6 +15,9 @@ function handleTreatmentRecordActions(array $appointment, int $appointmentId): ?
     if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['treatment_action'])) {
         return null;
     }
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        return ['type' => 'danger', 'message' => 'Security check failed. Please refresh the page and try again.'];
+    }
     $action = (string)$_POST['treatment_action'];
     $role = (string)($_SESSION['role'] ?? '');
 

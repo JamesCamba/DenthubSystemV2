@@ -40,6 +40,8 @@
         var loading = false;
         var lastItems = [];
         var pollTimer = null;
+        var pendingIds = {};
+        var markAllBusy = false;
 
         function request(params, options) {
             var query = new URLSearchParams(params);
@@ -83,18 +85,23 @@
             list.appendChild(p);
         }
 
+        function itemId(item) {
+            return parseInt(item.id || item.notification_id || 0, 10) || 0;
+        }
+
         function render(items) {
             lastItems = items || [];
             list.innerHTML = '';
             if (!lastItems.length) {
-                empty(term ? 'No notifications match your search.' : (filter === 'unread' ? 'You have no unread notifications.' : 'No notifications yet.'));
+                empty(term ? 'No notifications match your search.' : (filter === 'unread' ? 'You have no unread notifications.' : (filter === 'read' ? 'No read notifications yet.' : 'No notifications yet.')));
                 return;
             }
             var frag = document.createDocumentFragment();
             lastItems.forEach(function (item) {
+                var id = itemId(item);
                 var row = document.createElement('div');
                 row.className = 'dh-notif-item' + (item.is_read ? '' : ' is-unread');
-                row.setAttribute('data-id', item.id || item.notification_id);
+                row.setAttribute('data-id', id || '');
 
                 var main = document.createElement(item.url ? 'a' : 'div');
                 main.className = 'dh-notif-item-main';
@@ -121,22 +128,30 @@
                 toggle.addEventListener('click', function (event) {
                     event.preventDefault();
                     event.stopPropagation();
-                    var id = parseInt(row.getAttribute('data-id'), 10);
-                    if (!id) { return; }
-                    post({ action: item.is_read ? 'set_unread' : 'set_read', id: String(id) })
-                        .then(function (res) {
-                            if (res && res.unread !== undefined) { setDot(res.unread); }
-                            load(true);
-                        })
-                        .catch(function () {});
+                    if (!id || pendingIds[id]) { return; }
+                    var nextRead = !item.is_read;
+                    markItem(item, nextRead, function () {
+                        if (open) { load(true); }
+                    });
                 });
 
                 main.addEventListener('click', function (event) {
-                    var id = parseInt(row.getAttribute('data-id'), 10);
-                    if (id && !item.is_read) {
-                        post({ action: 'set_read', id: String(id) }).catch(function () {});
+                    if (!item.url) {
+                        event.preventDefault();
+                        if (id && !item.is_read) {
+                            markItem(item, true);
+                        }
+                        return;
                     }
-                    if (!item.url) { event.preventDefault(); }
+                    if (!id || item.is_read) {
+                        return;
+                    }
+                    event.preventDefault();
+                    if (pendingIds[id]) { return; }
+                    var destination = item.url;
+                    markItem(item, true, function () {
+                        window.location.href = destination;
+                    });
                 });
 
                 row.appendChild(main);
@@ -144,6 +159,42 @@
                 frag.appendChild(row);
             });
             list.appendChild(frag);
+        }
+
+        function removeFromCurrentFilterIfNeeded(item) {
+            if (filter === 'unread' && item.is_read) {
+                lastItems = lastItems.filter(function (other) { return other !== item; });
+            } else if (filter === 'read' && !item.is_read) {
+                lastItems = lastItems.filter(function (other) { return other !== item; });
+            }
+        }
+
+        function markItem(item, nextRead, done) {
+            var id = itemId(item);
+            if (!id || pendingIds[id]) { return; }
+            pendingIds[id] = true;
+            var row = list.querySelector('[data-id="' + id + '"]');
+            if (row) { row.classList.add('is-pending'); }
+
+            post({ action: nextRead ? 'set_read' : 'set_unread', id: String(id) })
+                .then(function (res) {
+                    if (!res || !res.success) { throw new Error('bad response'); }
+                    item.is_read = !!nextRead;
+                    if (res.unread !== undefined) {
+                        setDot(res.unread);
+                    }
+                    removeFromCurrentFilterIfNeeded(item);
+                    render(lastItems.slice());
+                    if (done) { done(true); }
+                })
+                .catch(function () {
+                    if (row) { row.classList.remove('is-pending'); }
+                    // keep the old state when the server rejects the change
+                    if (done) { done(false); }
+                })
+                .then(function () {
+                    delete pendingIds[id];
+                });
         }
 
         function load(force) {
@@ -211,12 +262,22 @@
 
         if (markAll) {
             markAll.addEventListener('click', function () {
+                if (markAllBusy) { return; }
+                markAllBusy = true;
                 post({ action: 'mark_all_read' })
                     .then(function (res) {
-                        if (res && res.unread !== undefined) { setDot(res.unread); }
+                        if (!res || !res.success) { throw new Error('bad response'); }
+                        if (res.unread !== undefined) { setDot(res.unread); } else { setDot(0); }
+                        lastItems.forEach(function (item) { item.is_read = true; });
+                        if (filter === 'unread') {
+                            render([]);
+                        } else {
+                            render(lastItems.slice());
+                        }
                         load(true);
                     })
-                    .catch(function () {});
+                    .catch(function () {})
+                    .then(function () { markAllBusy = false; });
             });
         }
 

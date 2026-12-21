@@ -8,10 +8,26 @@
  *   $recordMessage         optional ['type'=>..., 'message'=>...]
  */
 require_once __DIR__ . '/treatment-records.php';
+require_once __DIR__ . '/treatment-media.php';
 
 $recordAppointmentId = (int)($recordAppointmentId ?? 0);
 $recordPatientView = !empty($recordPatientView);
 $role = (string)($_SESSION['role'] ?? '');
+
+if (!function_exists('dhTreatmentHistorySummary')) {
+    /** Presentation-only: the concise first line of a treatment_added history entry. */
+    function dhTreatmentHistorySummary(string $details): string
+    {
+        $details = trim($details);
+        if (preg_match('/^(Treatment record #\d+ \([^)]*\))(?: with (\d+) image\(s\))?\./u', $details, $m)) {
+            return $m[1] . ' with ' . (int)($m[2] ?? 0) . ' image(s).';
+        }
+        if ($details === '') {
+            return 'Treatment record updated.';
+        }
+        return mb_strlen($details) > 160 ? rtrim(mb_substr($details, 0, 157)) . '...' : $details;
+    }
+}
 
 $records = treatmentRecordsForAppointment($recordAppointmentId);
 $imagesByRecord = treatmentImagesForRecords(array_map(function ($r) { return (int)$r['record_id']; }, $records));
@@ -19,6 +35,7 @@ $history = appointmentHistoryFor($recordAppointmentId, $recordPatientView);
 $canWrite = !$recordPatientView && treatmentCanWrite() && treatmentCanAccessAppointment($recordAppointment);
 $canApprove = !$recordPatientView && in_array($role, ['admin', 'dentist'], true) && treatmentCanApproveDeletion((int)$recordAppointment['branch_id']);
 $canRequestDelete = !$recordPatientView && $role === 'receptionist';
+$canDeleteImages = !$recordPatientView && in_array($role, ['admin', 'dentist'], true);
 $pending = $canApprove ? treatmentPendingDeletionRequests((int)$recordAppointment['branch_id']) : [];
 
 $services = getServices();
@@ -43,6 +60,7 @@ $services = getServices();
                         <?php endif; ?>
                     </div>
                     <form method="POST" class="dh-tr-approval-actions">
+                        <?php echo csrfField(); ?>
                         <input type="hidden" name="treatment_action" value="review_deletion">
                         <input type="hidden" name="request_id" value="<?php echo (int)$req['request_id']; ?>">
                         <input type="text" class="form-control form-control-sm" name="review_notes" maxlength="500" placeholder="Note (optional)">
@@ -86,33 +104,13 @@ $services = getServices();
                         <p class="dh-tr-notes"><strong>Notes:</strong> <?php echo nl2br(htmlspecialchars($record['notes'])); ?></p>
                     <?php endif; ?>
 
-                    <?php if ($images): ?>
-                        <div class="dh-tr-gallery">
-                            <?php foreach (['before' => 'Before', 'after' => 'After'] as $kind => $label): ?>
-                                <?php
-                                $kindImages = array_values(array_filter($images, function ($img) use ($kind) {
-                                    return $img['image_kind'] === $kind;
-                                }));
-                                if (!$kindImages) { continue; }
-                                ?>
-                                <div class="dh-tr-gallery-group">
-                                    <span class="dh-tr-gallery-label"><?php echo $label; ?></span>
-                                    <div class="dh-tr-thumbs">
-                                        <?php foreach ($kindImages as $image): ?>
-                                            <a href="../api/treatment-image.php?id=<?php echo (int)$image['image_id']; ?>" target="_blank" rel="noopener" class="dh-tr-thumb">
-                                                <img src="../api/treatment-image.php?id=<?php echo (int)$image['image_id']; ?>" alt="<?php echo $label; ?> procedure image" loading="lazy">
-                                            </a>
-                                        <?php endforeach; ?>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
+                    <?php echo treatmentMediaGallery($images, $canDeleteImages, (string)$record['service_name']); ?>
 
                     <?php if (!$recordPatientView): ?>
                         <div class="dh-tr-actions">
                             <?php if (in_array($role, ['admin', 'dentist'], true)): ?>
                                 <form method="POST" onsubmit="return confirm('Delete this treatment record? It stays in the audit history.')">
+                                    <?php echo csrfField(); ?>
                                     <input type="hidden" name="treatment_action" value="delete_direct">
                                     <input type="hidden" name="record_type" value="treatment_record">
                                     <input type="hidden" name="record_id" value="<?php echo (int)$record['record_id']; ?>">
@@ -122,6 +120,7 @@ $services = getServices();
                                 <details class="dh-tr-request">
                                     <summary class="btn btn-sm btn-outline-warning">Request deletion</summary>
                                     <form method="POST" class="dh-tr-request-form">
+                                        <?php echo csrfField(); ?>
                                         <input type="hidden" name="treatment_action" value="request_deletion">
                                         <input type="hidden" name="record_type" value="treatment_record">
                                         <input type="hidden" name="record_id" value="<?php echo (int)$record['record_id']; ?>">
@@ -131,18 +130,6 @@ $services = getServices();
                                 </details>
                             <?php endif; ?>
                         </div>
-                        <?php if ($images && in_array($role, ['admin', 'dentist'], true)): ?>
-                            <div class="dh-tr-image-admin">
-                                <?php foreach ($images as $image): ?>
-                                    <form method="POST" onsubmit="return confirm('Delete this image? It stays in the audit history.')">
-                                        <input type="hidden" name="treatment_action" value="delete_direct">
-                                        <input type="hidden" name="record_type" value="treatment_image">
-                                        <input type="hidden" name="record_id" value="<?php echo (int)$image['image_id']; ?>">
-                                        <button class="btn btn-sm btn-link text-danger p-0">Remove <?php echo htmlspecialchars($image['image_kind']); ?> image #<?php echo (int)$image['image_id']; ?></button>
-                                    </form>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endif; ?>
                     <?php endif; ?>
                 </article>
             <?php endforeach; ?>
@@ -154,6 +141,7 @@ $services = getServices();
         <div class="card-header"><h6 class="mb-0"><i class="bi bi-plus-circle me-2"></i>Add procedure record</h6></div>
         <div class="card-body">
             <form method="POST" enctype="multipart/form-data" class="dh-tr-form">
+                <?php echo csrfField(); ?>
                 <input type="hidden" name="treatment_action" value="add_record">
                 <div class="row g-3">
                     <div class="col-md-6">
@@ -178,15 +166,44 @@ $services = getServices();
                         <label class="form-label" for="trNotes">Notes <span class="text-muted small">(optional)</span></label>
                         <textarea class="form-control" id="trNotes" name="notes" rows="2" maxlength="4000"></textarea>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="trBefore">Before images <span class="text-muted small">(optional, max 4)</span></label>
-                        <input type="file" class="form-control" id="trBefore" name="before_images[]" accept="image/jpeg,image/png,image/webp" multiple>
+                    <div class="col-12">
+                        <div class="dh-tr-upload-grid">
+                            <section class="dh-tr-upload-card dh-tr-upload-card--before" aria-label="Before image upload">
+                                <header class="dh-tr-upload-head">
+                                    <div class="dh-tr-upload-title-wrap">
+                                        <span class="dh-tr-kind-badge dh-tr-kind-before">Before</span>
+                                        <span class="dh-tr-upload-title">Before images</span>
+                                    </div>
+                                    <span class="dh-tr-upload-count" data-tr-count="before">0 of 4 selected</span>
+                                </header>
+                                <label class="dh-tr-drop" for="trBefore">
+                                    <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                                    <span class="dh-tr-drop-title">Choose before images</span>
+                                    <span class="dh-tr-drop-hint">JPEG, PNG or WebP · up to 4 images · 5 MB each</span>
+                                </label>
+                                <input type="file" class="dh-tr-file-input" id="trBefore" name="before_images[]" accept="image/jpeg,image/png,image/webp" multiple>
+                                <p class="dh-tr-upload-note" data-tr-note="before" hidden>Only the first 4 images are kept.</p>
+                                <div class="dh-tr-pending" data-tr-pending="before" aria-live="polite"></div>
+                            </section>
+                            <section class="dh-tr-upload-card dh-tr-upload-card--after" aria-label="After image upload">
+                                <header class="dh-tr-upload-head">
+                                    <div class="dh-tr-upload-title-wrap">
+                                        <span class="dh-tr-kind-badge dh-tr-kind-after">After</span>
+                                        <span class="dh-tr-upload-title">After images</span>
+                                    </div>
+                                    <span class="dh-tr-upload-count" data-tr-count="after">0 of 4 selected</span>
+                                </header>
+                                <label class="dh-tr-drop" for="trAfter">
+                                    <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                                    <span class="dh-tr-drop-title">Choose after images</span>
+                                    <span class="dh-tr-drop-hint">JPEG, PNG or WebP · up to 4 images · 5 MB each</span>
+                                </label>
+                                <input type="file" class="dh-tr-file-input" id="trAfter" name="after_images[]" accept="image/jpeg,image/png,image/webp" multiple>
+                                <p class="dh-tr-upload-note" data-tr-note="after" hidden>Only the first 4 images are kept.</p>
+                                <div class="dh-tr-pending" data-tr-pending="after" aria-live="polite"></div>
+                            </section>
+                        </div>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="trAfter">After images <span class="text-muted small">(optional, max 4)</span></label>
-                        <input type="file" class="form-control" id="trAfter" name="after_images[]" accept="image/jpeg,image/png,image/webp" multiple>
-                    </div>
-                    <div class="col-12 dh-tr-previews" id="dhTrPreviews" aria-live="polite"></div>
                     <div class="col-12 d-flex justify-content-end">
                         <button class="btn btn-primary" type="submit"><i class="bi bi-save me-1"></i>Save record</button>
                     </div>
@@ -204,20 +221,33 @@ $services = getServices();
             <?php else: ?>
                 <ol class="dh-tr-history">
                     <?php foreach ($history as $entry): ?>
+                        <?php $isTreatmentEntry = ($entry['action'] ?? '') === 'treatment_added'; ?>
                         <li>
                             <span class="dh-tr-history-dot" aria-hidden="true"></span>
-                            <div>
-                                <strong><?php echo htmlspecialchars(ucfirst(str_replace('_', ' ', $entry['action']))); ?></strong>
-                                <span class="dh-tr-history-meta">
-                                    <?php echo htmlspecialchars(formatDateTimeUtcToApp($entry['created_at'])); ?>
-                                    <?php if (!$recordPatientView && !empty($entry['actor_name'])): ?>
-                                        · <?php echo htmlspecialchars($entry['actor_name']); ?> (<?php echo htmlspecialchars(ucfirst((string)$entry['actor_role'])); ?>)
+                            <?php if ($isTreatmentEntry): ?>
+                                <div class="dh-tr-history-treatment">
+                                    <strong class="dh-tr-history-headline">
+                                        <?php echo htmlspecialchars(formatDateTimeUtcToApp($entry['created_at'])); ?>
+                                        <?php if (!$recordPatientView && !empty($entry['actor_name'])): ?>
+                                            · <?php echo htmlspecialchars($entry['actor_name']); ?> (<?php echo htmlspecialchars(treatmentRoleLabel($entry['actor_role'] ?? '')); ?>)
+                                        <?php endif; ?>
+                                    </strong>
+                                    <p class="mb-0 dh-tr-history-details"><?php echo htmlspecialchars(dhTreatmentHistorySummary((string)($entry['details'] ?? ''))); ?></p>
+                                </div>
+                            <?php else: ?>
+                                <div>
+                                    <strong><?php echo htmlspecialchars(ucfirst(str_replace('_', ' ', $entry['action']))); ?></strong>
+                                    <span class="dh-tr-history-meta">
+                                        <?php echo htmlspecialchars(formatDateTimeUtcToApp($entry['created_at'])); ?>
+                                        <?php if (!$recordPatientView && !empty($entry['actor_name'])): ?>
+                                            · <?php echo htmlspecialchars($entry['actor_name']); ?> (<?php echo htmlspecialchars(ucfirst((string)$entry['actor_role'])); ?>)
+                                        <?php endif; ?>
+                                    </span>
+                                    <?php if (!empty($entry['details'])): ?>
+                                        <p class="mb-0 dh-tr-history-details"><?php echo nl2br(htmlspecialchars($entry['details'])); ?></p>
                                     <?php endif; ?>
-                                </span>
-                                <?php if (!empty($entry['details'])): ?>
-                                    <p class="mb-0 dh-tr-history-details"><?php echo nl2br(htmlspecialchars($entry['details'])); ?></p>
-                                <?php endif; ?>
-                            </div>
+                                </div>
+                            <?php endif; ?>
                         </li>
                     <?php endforeach; ?>
                 </ol>
@@ -226,32 +256,129 @@ $services = getServices();
     </div>
 </div>
 
+<?php echo treatmentMediaAssets(!$recordPatientView); ?>
+
 <script>
 (function () {
-    var input = document.getElementById('dhTrPreviews');
-    if (!input) { return; }
-    var before = document.getElementById('trBefore');
-    var after = document.getElementById('trAfter');
-    function preview() {
-        input.innerHTML = '';
-        [['Before', before], ['After', after]].forEach(function (pair) {
-            if (!pair[1] || !pair[1].files) { return; }
-            Array.prototype.forEach.call(pair[1].files, function (file) {
-                if (!/^image\//.test(file.type)) { return; }
-                var fig = document.createElement('figure');
-                fig.className = 'dh-tr-preview';
-                var img = document.createElement('img');
-                img.alt = pair[0] + ' preview';
-                img.src = URL.createObjectURL(file);
-                img.onload = function () { URL.revokeObjectURL(img.src); };
-                var cap = document.createElement('figcaption');
-                cap.textContent = pair[0];
-                fig.appendChild(img);
-                fig.appendChild(cap);
-                input.appendChild(fig);
-            });
+    var configs = [
+        { kind: 'before', input: document.getElementById('trBefore') },
+        { kind: 'after', input: document.getElementById('trAfter') }
+    ];
+    if (!configs[0].input && !configs[1].input) { return; }
+
+    var MAX_FILES = 4;
+    var supportsDataTransfer = typeof window.DataTransfer !== 'undefined';
+    var filesByKind = { before: [], after: [] };
+    var urlsByKind = { before: [], after: [] };
+    var overflowByKind = { before: false, after: false };
+
+    function fileKey(file) {
+        return [file.name, file.size, file.lastModified].join('|');
+    }
+
+    function isImage(file) {
+        return /^image\//.test(file.type || '');
+    }
+
+    function syncInput(input, files) {
+        if (!supportsDataTransfer || !input) { return; }
+        var dt = new DataTransfer();
+        files.forEach(function (file) { dt.items.add(file); });
+        input.files = dt.files;
+    }
+
+    function revokeUrls(kind) {
+        urlsByKind[kind].forEach(function (url) { URL.revokeObjectURL(url); });
+        urlsByKind[kind] = [];
+    }
+
+    function render(kind) {
+        var pending = document.querySelector('[data-tr-pending="' + kind + '"]');
+        var countEl = document.querySelector('[data-tr-count="' + kind + '"]');
+        var noteEl = document.querySelector('[data-tr-note="' + kind + '"]');
+        var label = kind === 'after' ? 'After' : 'Before';
+        var files = filesByKind[kind];
+
+        if (countEl) {
+            countEl.textContent = files.length + ' of ' + MAX_FILES + ' selected';
+        }
+        if (noteEl) {
+            noteEl.hidden = !overflowByKind[kind];
+        }
+        if (!pending) { return; }
+
+        revokeUrls(kind);
+        pending.innerHTML = '';
+
+        files.forEach(function (file, index) {
+            var card = document.createElement('figure');
+            card.className = 'dh-tr-pending-card';
+
+            var img = document.createElement('img');
+            var url = URL.createObjectURL(file);
+            urlsByKind[kind].push(url);
+            img.src = url;
+            img.alt = label + ' preview: ' + file.name;
+            card.appendChild(img);
+
+            var badge = document.createElement('span');
+            badge.className = 'dh-tr-kind-badge dh-tr-kind-' + kind;
+            badge.textContent = label;
+            card.appendChild(badge);
+
+            if (supportsDataTransfer) {
+                var remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'dh-tr-pending-remove';
+                remove.setAttribute('aria-label', 'Remove ' + label.toLowerCase() + ' image ' + file.name);
+                remove.title = 'Remove selected image';
+                remove.innerHTML = '<i class="bi bi-x-lg" aria-hidden="true"></i>';
+                remove.addEventListener('click', function () {
+                    var at = filesByKind[kind].indexOf(file);
+                    if (at === -1) { return; }
+                    filesByKind[kind].splice(at, 1);
+                    overflowByKind[kind] = false;
+                    syncInput(configs.filter(function (c) { return c.kind === kind; })[0].input, filesByKind[kind]);
+                    render(kind);
+                });
+                card.appendChild(remove);
+            }
+
+            var caption = document.createElement('figcaption');
+            caption.textContent = file.name;
+            caption.title = file.name;
+            card.appendChild(caption);
+
+            pending.appendChild(card);
         });
     }
-    [before, after].forEach(function (el) { if (el) { el.addEventListener('change', preview); } });
+
+    configs.forEach(function (config) {
+        if (!config.input) { return; }
+        config.input.addEventListener('change', function () {
+            var kind = config.kind;
+            var picked = Array.prototype.slice.call(config.input.files || []).filter(isImage);
+            var existing = filesByKind[kind].slice();
+            var keys = {};
+            existing.forEach(function (file) { keys[fileKey(file)] = true; });
+            var overflow = false;
+
+            picked.forEach(function (file) {
+                var key = fileKey(file);
+                if (keys[key]) { return; }
+                if (existing.length >= MAX_FILES) {
+                    overflow = true;
+                    return;
+                }
+                keys[key] = true;
+                existing.push(file);
+            });
+
+            filesByKind[kind] = existing.slice(0, MAX_FILES);
+            overflowByKind[kind] = overflow;
+            syncInput(config.input, filesByKind[kind]);
+            render(kind);
+        });
+    });
 })();
 </script>

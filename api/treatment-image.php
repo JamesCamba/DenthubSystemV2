@@ -22,7 +22,7 @@ if (!isLoggedIn() && !isPatientLoggedIn()) {
 try {
     $db = getDB();
     $stmt = $db->prepare(
-        "SELECT tri.image_id, tri.mime_type, tri.file_size, tri.image_data, tri.is_deleted,
+        "SELECT tri.image_id, tri.mime_type, tri.file_size, tri.original_name, tri.image_data, tri.is_deleted,
                 tr.patient_id, tr.branch_id, tr.dentist_id
          FROM treatment_record_images tri
          JOIN treatment_records tr ON tr.record_id = tri.record_id
@@ -67,9 +67,20 @@ if (is_resource($data)) {
     $data = stream_get_contents($data);
 }
 
+$extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+$extension = $extensions[$mime] ?? 'bin';
+$downloadName = basename((string)($image['original_name'] ?? ''));
+$downloadName = preg_replace('/[^A-Za-z0-9._-]/', '_', $downloadName);
+if ($downloadName === null || $downloadName === '' || $downloadName === '.' || $downloadName === '..') {
+    $downloadName = 'treatment-image-' . $imageId . '.' . $extension;
+} elseif (pathinfo($downloadName, PATHINFO_EXTENSION) === '') {
+    $downloadName .= '.' . $extension;
+}
+$isDownload = isset($_GET['download']) && (string)$_GET['download'] === '1';
+
 header('Content-Type: ' . $mime);
 header('Content-Length: ' . strlen((string)$data));
-header('Content-Disposition: inline; filename="treatment-image-' . $imageId . '"');
+header('Content-Disposition: ' . ($isDownload ? 'attachment' : 'inline') . '; filename="' . $downloadName . '"');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: private, max-age=300, no-transform');
 echo $data;
