@@ -37,19 +37,6 @@ $stmt->bind_param("i", $patient_id);
 $stmt->execute();
 $upcoming_appointments = $stmt->get_result();
 
-// Get appointment history
-$stmt = $db->prepare("SELECT a.*, s.service_name, u.full_name as dentist_name, b.branch_name
-                      FROM appointments a
-                      JOIN services s ON a.service_id = s.service_id
-                      LEFT JOIN dentists d ON a.dentist_id = d.dentist_id
-                      LEFT JOIN users u ON d.user_id = u.user_id
-                      JOIN branches b ON a.branch_id = b.branch_id
-                      WHERE a.patient_id = ? AND a.appointment_date < CURRENT_DATE
-                      ORDER BY a.appointment_date DESC, a.appointment_time DESC
-                      LIMIT 10");
-$stmt->bind_param("i", $patient_id);
-$stmt->execute();
-$appointment_history = $stmt->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -72,37 +59,6 @@ $appointment_history = $stmt->get_result();
             <div class="col">
                 <h2 class="denthub-page-title mb-1">Welcome, <?php echo htmlspecialchars($_SESSION['patient_name']); ?>!</h2>
                 <p class="text-muted">Manage your appointments and profile</p>
-            </div>
-        </div>
-
-        <!-- Quick Actions -->
-        <div class="row mb-4 g-3">
-            <div class="col-md-4">
-                <div class="card denthub-card-light h-100">
-                    <div class="card-body text-center">
-                        <i class="bi bi-calendar-plus text-primary" style="font-size: 48px;"></i>
-                        <h5 class="mt-3">Book Appointment</h5>
-                        <a href="../book-appointment.php" class="btn btn-primary">Book Now</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card denthub-card-light h-100">
-                    <div class="card-body text-center">
-                        <i class="bi bi-person-circle text-info" style="font-size: 48px;"></i>
-                        <h5 class="mt-3">My Profile</h5>
-                        <a href="profile.php" class="btn btn-info">View Profile</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card denthub-card-light h-100">
-                    <div class="card-body text-center">
-                        <i class="bi bi-clock-history text-success" style="font-size: 48px;"></i>
-                        <h5 class="mt-3">Appointment History</h5>
-                        <a href="#history" class="btn btn-success">View History</a>
-                    </div>
-                </div>
             </div>
         </div>
 
@@ -203,48 +159,17 @@ $appointment_history = $stmt->get_result();
             </div>
         </div>
 
-        <!-- Appointment History -->
-        <div class="card" id="history">
-            <div class="card-header denthub-card-header denthub-header-green">
-                <h5 class="mb-0"><i class="bi bi-clock-history me-2"></i>Appointment History</h5>
-            </div>
-            <div class="card-body">
-                <?php if ($appointment_history->num_rows > 0): ?>
-                    <div class="table-responsive">
-                        <table class="table table-hover">
-                            <thead>
-                                <tr>
-                                    <th>Reference #</th>
-                                    <th>Service</th>
-                                    <th>Date</th>
-                                    <th>Time</th>
-                                    <th>Dentist</th>
-                                    <th>Branch</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php while ($apt = $appointment_history->fetch_assoc()): ?>
-                                    <tr>
-                                        <td><span class="ref-number"><?php echo htmlspecialchars($apt['appointment_number']); ?></span></td>
-                                        <td><?php echo htmlspecialchars($apt['service_name']); ?></td>
-                                        <td><?php echo formatDate($apt['appointment_date']); ?></td>
-                                        <td><?php echo formatTime($apt['appointment_time']); ?></td>
-                                        <td><?php echo $apt['dentist_name'] ? htmlspecialchars($apt['dentist_name']) : 'N/A'; ?></td>
-                                        <td><?php echo htmlspecialchars($apt['branch_name'] ?? ''); ?></td>
-                                        <td>
-                                            <span class="badge bg-<?php echo getStatusBadge($apt['status']); ?>">
-                                                <?php echo ucfirst($apt['status']); ?>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                <?php endwhile; ?>
-                            </tbody>
-                        </table>
+        <!-- Book Appointment -->
+        <div class="card denthub-card-light mb-4">
+            <div class="card-body d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 text-center text-md-start">
+                <div class="d-flex flex-column flex-md-row align-items-center gap-3">
+                    <i class="bi bi-calendar-plus text-primary" style="font-size: 40px;"></i>
+                    <div>
+                        <h5 class="mb-1">Book Appointment</h5>
+                        <p class="text-muted mb-0">Choose a branch, service and available time for your next visit.</p>
                     </div>
-                <?php else: ?>
-                    <p class="text-muted text-center">No appointment history.</p>
-                <?php endif; ?>
+                </div>
+                <a href="../book-appointment.php" class="btn btn-primary flex-shrink-0">Book Now</a>
             </div>
         </div>
     </div>

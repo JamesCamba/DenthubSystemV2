@@ -42,14 +42,20 @@ function treatmentRoleLabel($role): string
     return $role !== '' ? ucfirst(str_replace('_', ' ', $role)) : 'Staff';
 }
 
-/** "by Name (Role)" label using the creator stored on the record. */
-function treatmentCreatorLabel(array $record): string
+/** "Name (Role)" using the creator stored on the record. */
+function treatmentCreatorName(array $record): string
 {
     $name = trim((string)($record['created_by_name'] ?? ''));
     if ($name === '') {
         $name = 'Staff';
     }
-    return 'by ' . $name . ' (' . treatmentRoleLabel($record['created_by_role'] ?? '') . ')';
+    return $name . ' (' . treatmentRoleLabel($record['created_by_role'] ?? '') . ')';
+}
+
+/** "by Name (Role)" label using the creator stored on the record. */
+function treatmentCreatorLabel(array $record): string
+{
+    return 'by ' . treatmentCreatorName($record);
 }
 
 /**
@@ -122,6 +128,94 @@ function treatmentCanApproveDeletion(int $branchId): bool
         return $branchId === (int)($_SESSION['branch_id'] ?? 0);
     }
     return false;
+}
+
+/**
+ * When may treatment records be created or modified for an appointment?
+ *
+ * Uses the appointment's scheduled date and the clinic timezone (bookingNow),
+ * never the database clock, so comparisons stay consistent.
+ *
+ * @return array{state:string,can_create:bool,can_modify:bool,message:string,date:?string}
+ */
+function treatmentRecordingWindow(array $appointment): array
+{
+    $today = bookingNow()->format('Y-m-d');
+    $rawDate = (string)($appointment['appointment_date'] ?? '');
+    $date = normalizeTreatmentDate(substr($rawDate, 0, 10));
+    $status = strtolower(trim((string)($appointment['status'] ?? '')));
+    $prettyDate = $date !== null ? formatDate($date) : 'the scheduled date';
+
+    if ($status === 'pending') {
+        return [
+            'state' => 'pending',
+            'can_create' => false,
+            'can_modify' => false,
+            'message' => 'Treatment records are unavailable until the appointment is confirmed and the scheduled appointment date arrives.',
+            'date' => $date,
+        ];
+    }
+    if ($status === 'confirmed') {
+        if ($date === null) {
+            return [
+                'state' => 'confirmed_unknown',
+                'can_create' => false,
+                'can_modify' => false,
+                'message' => 'Treatment records are unavailable until the scheduled appointment date arrives.',
+                'date' => null,
+            ];
+        }
+        if ($date > $today) {
+            return [
+                'state' => 'confirmed_future',
+                'can_create' => false,
+                'can_modify' => false,
+                'message' => 'Treatment recording will become available on the scheduled appointment date (' . $prettyDate . ').',
+                'date' => $date,
+            ];
+        }
+        if ($date === $today) {
+            return [
+                'state' => 'confirmed_today',
+                'can_create' => true,
+                'can_modify' => true,
+                'message' => '',
+                'date' => $date,
+            ];
+        }
+        return [
+            'state' => 'confirmed_past',
+            'can_create' => false,
+            'can_modify' => false,
+            'message' => 'Treatment recording is only available on the scheduled appointment date (' . $prettyDate . ').',
+            'date' => $date,
+        ];
+    }
+    if ($status === 'completed') {
+        return [
+            'state' => 'completed',
+            'can_create' => false,
+            'can_modify' => false,
+            'message' => 'This appointment is completed. Existing treatment records are viewable but read-only.',
+            'date' => $date,
+        ];
+    }
+    if ($status === 'cancelled' || $status === 'no_show') {
+        return [
+            'state' => $status,
+            'can_create' => false,
+            'can_modify' => false,
+            'message' => 'Treatment records are unavailable for cancelled or missed appointments.',
+            'date' => $date,
+        ];
+    }
+    return [
+        'state' => 'unavailable',
+        'can_create' => false,
+        'can_modify' => false,
+        'message' => 'Treatment records are unavailable for this appointment.',
+        'date' => $date,
+    ];
 }
 
 /** Validate one uploaded image and return normalized bytes + metadata. */
@@ -221,6 +315,10 @@ function createTreatmentRecord(int $appointmentId, array $input, array $files = 
     }
     if (!treatmentCanWrite() || !treatmentCanAccessAppointment($apt)) {
         return ['ok' => false, 'error' => 'You are not allowed to add a record for this appointment.', 'record_id' => 0, 'images' => 0];
+    }
+    $window = treatmentRecordingWindow($apt);
+    if (!$window['can_create']) {
+        return ['ok' => false, 'error' => $window['message'] ?: 'Treatment records are unavailable for this appointment.', 'record_id' => 0, 'images' => 0];
     }
 
     $serviceId = (int)($input['service_id'] ?? 0);

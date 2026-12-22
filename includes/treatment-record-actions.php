@@ -25,9 +25,17 @@ function handleTreatmentRecordActions(array $appointment, int $appointmentId): ?
         return ['type' => 'danger', 'message' => 'You are not allowed to change this appointment.'];
     }
 
+    // Server-side timing rules: pending, future-dated, completed, cancelled and
+    // no-show appointments cannot create or modify treatment records, even via
+    // a directly submitted POST request.
+    $window = treatmentRecordingWindow($appointment);
+
     if ($action === 'add_record') {
         if (!treatmentCanWrite()) {
             return ['type' => 'danger', 'message' => 'You are not allowed to add treatment records.'];
+        }
+        if (!$window['can_create']) {
+            return ['type' => 'danger', 'message' => $window['message'] ?: 'Treatment records are unavailable for this appointment.'];
         }
         $result = createTreatmentRecord($appointmentId, $_POST, $_FILES);
         if ($result['ok']) {
@@ -44,12 +52,18 @@ function handleTreatmentRecordActions(array $appointment, int $appointmentId): ?
         if ($role !== 'receptionist') {
             return ['type' => 'danger', 'message' => 'Only receptionists use the approval request flow.'];
         }
+        if (!$window['can_modify']) {
+            return ['type' => 'danger', 'message' => $window['message'] ?: 'Treatment records are read-only for this appointment.'];
+        }
         return treatmentRequestDeletion($appointment, $appointmentId, $_POST);
     }
 
     if ($action === 'delete_direct') {
         if (!in_array($role, ['admin', 'dentist'], true)) {
             return ['type' => 'danger', 'message' => 'You are not allowed to delete this record.'];
+        }
+        if (!$window['can_modify']) {
+            return ['type' => 'danger', 'message' => $window['message'] ?: 'Treatment records are read-only for this appointment.'];
         }
         return treatmentDeleteDirect($appointment, $appointmentId, $_POST);
     }

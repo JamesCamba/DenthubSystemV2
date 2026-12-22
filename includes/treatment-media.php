@@ -83,7 +83,7 @@ function treatmentMediaGallery(array $images, bool $canDelete = false, string $s
  * Render the shared image viewer modal, optional removal modal, and their script.
  * Only one instance is printed per request.
  */
-function treatmentMediaAssets(bool $includeRemoveModal = true): string
+function treatmentMediaAssets(bool $includeRemoveModal = true, bool $includeConfirmModal = false): string
 {
     static $printed = false;
     if ($printed) {
@@ -136,6 +136,36 @@ function treatmentMediaAssets(bool $includeRemoveModal = true): string
     </div>
 </div>
 <?php endif; ?>
+<?php if ($includeConfirmModal): ?>
+<div class="modal fade dh-media-modal dh-tr-confirm-modal" id="dhTrConfirmModal" tabindex="-1" aria-labelledby="dhTrConfirmTitle" aria-hidden="true" data-bs-backdrop="true" data-bs-keyboard="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="dhTrConfirmTitle"><i class="bi bi-trash me-2"></i><span id="dhTrConfirmHeading">Delete treatment record</span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3" id="dhTrConfirmLead">Remove this treatment record? The record is kept in the audit history.</p>
+                <dl class="dh-tr-confirm-summary mb-3" id="dhTrConfirmSummary">
+                    <div class="dh-tr-confirm-row">
+                        <dt>Service</dt>
+                        <dd id="dhTrConfirmService">-</dd>
+                    </div>
+                    <div class="dh-tr-confirm-row">
+                        <dt>Date</dt>
+                        <dd id="dhTrConfirmDate">-</dd>
+                    </div>
+                </dl>
+                <p class="text-muted small mb-0" id="dhTrConfirmNote">The record and its Before/After images are removed from view. The record stays in the audit history.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="dhTrConfirmBtn">Confirm deletion</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 <script>
 (function () {
     if (window.__dhTreatmentMediaReady) { return; }
@@ -146,9 +176,10 @@ function treatmentMediaAssets(bool $includeRemoveModal = true): string
         var viewerEl = document.getElementById('dhTrImageViewerModal');
         if (!viewerEl) { return; }
         var removeEl = document.getElementById('dhTrRemoveModal');
+        var confirmEl = document.getElementById('dhTrConfirmModal');
 
-        // Keep both dialogs at the root stacking context, above the backdrop.
-        [viewerEl, removeEl].forEach(function (el) {
+        // Keep all dialogs at the root stacking context, above the backdrop.
+        [viewerEl, removeEl, confirmEl].forEach(function (el) {
             if (el && el.parentNode !== document.body) {
                 document.body.appendChild(el);
             }
@@ -156,6 +187,17 @@ function treatmentMediaAssets(bool $includeRemoveModal = true): string
 
         var viewerModal = bootstrap.Modal.getOrCreateInstance(viewerEl);
         var removeModal = removeEl ? bootstrap.Modal.getOrCreateInstance(removeEl) : null;
+        var confirmModal = confirmEl ? bootstrap.Modal.getOrCreateInstance(confirmEl) : null;
+        var confirmHeading = document.getElementById('dhTrConfirmHeading');
+        var confirmLead = document.getElementById('dhTrConfirmLead');
+        var confirmSummary = document.getElementById('dhTrConfirmSummary');
+        var confirmService = document.getElementById('dhTrConfirmService');
+        var confirmDate = document.getElementById('dhTrConfirmDate');
+        var confirmNote = document.getElementById('dhTrConfirmNote');
+        var confirmBtn = document.getElementById('dhTrConfirmBtn');
+        var pendingConfirmForm = null;
+        var pendingConfirmSubmitter = null;
+        var confirming = false;
         var viewerImg = document.getElementById('dhTrViewerImg');
         var viewerTitle = document.getElementById('dhTrViewerTitle');
         var viewerCaption = document.getElementById('dhTrViewerCaption');
@@ -270,6 +312,108 @@ function treatmentMediaAssets(bool $includeRemoveModal = true): string
             });
             removeEl.addEventListener('hidden.bs.modal', function () {
                 resetRemove();
+            });
+        }
+
+        function resetConfirm() {
+            pendingConfirmForm = null;
+            pendingConfirmSubmitter = null;
+            confirming = false;
+            if (confirmBtn) {
+                confirmBtn.disabled = false;
+                confirmBtn.textContent = 'Confirm deletion';
+            }
+            if (confirmEl) { confirmEl.classList.remove('dh-media-modal-busy'); }
+        }
+
+        function openConfirm(options) {
+            if (!confirmModal || !confirmEl || !options || !options.form) { return; }
+            if (confirmEl.classList.contains('show') || confirming) { return; }
+            pendingConfirmForm = options.form;
+            pendingConfirmSubmitter = options.submitter || null;
+            if (viewerEl.classList.contains('show')) { viewerModal.hide(); }
+            if (removeEl && removeEl.classList.contains('show')) { removeModal.hide(); }
+            if (confirmHeading) { confirmHeading.textContent = options.heading || 'Delete treatment record'; }
+            if (confirmLead) { confirmLead.textContent = options.lead || 'Remove this treatment record? The record is kept in the audit history.'; }
+            if (confirmSummary) { confirmSummary.classList.toggle('d-none', !options.showSummary); }
+            if (confirmService) { confirmService.textContent = options.service || '-'; }
+            if (confirmDate) { confirmDate.textContent = options.date || '-'; }
+            if (confirmNote) { confirmNote.textContent = options.note || 'The record and its Before/After images are removed from view. The record stays in the audit history.'; }
+            if (confirmBtn) {
+                confirmBtn.disabled = false;
+                confirmBtn.textContent = options.confirmLabel || 'Confirm deletion';
+            }
+            confirming = false;
+            confirmModal.show();
+        }
+
+        // Treatment record deletion forms: intercept the submit and ask first.
+        document.addEventListener('submit', function (event) {
+            var form = event.target;
+            if (!form || !form.matches || !form.matches('form[data-tr-confirm-form]')) { return; }
+            event.preventDefault();
+            openConfirm({
+                heading: 'Delete treatment record',
+                lead: 'Remove this treatment record? The record is kept in the audit history.',
+                note: 'The record and its Before/After images are removed from view. The record stays in the audit history.',
+                service: form.getAttribute('data-service') || '-',
+                date: form.getAttribute('data-date') || '-',
+                showSummary: true,
+                confirmLabel: 'Confirm deletion',
+                form: form
+            });
+        });
+
+        // Deletion approval buttons: same confirmation modal, no native confirm().
+        document.addEventListener('click', function (event) {
+            var target = event.target;
+            if (!target || !target.closest) { return; }
+            var approveButton = target.closest('[data-tr-confirm-approve]');
+            if (!approveButton) { return; }
+            var form = approveButton.closest('form');
+            if (!form) { return; }
+            event.preventDefault();
+            var service = approveButton.getAttribute('data-service') || '';
+            openConfirm({
+                heading: 'Approve deletion request',
+                lead: 'Approve this deletion request' + (service ? ' for ' + service : '') + '? The record is kept in the audit history.',
+                note: 'The item is removed from view and a history entry records the approval.',
+                showSummary: false,
+                confirmLabel: 'Approve deletion',
+                form: form,
+                submitter: approveButton
+            });
+        });
+
+        if (confirmBtn) {
+            confirmBtn.addEventListener('click', function () {
+                if (!pendingConfirmForm || confirming || confirmBtn.disabled) { return; }
+                confirming = true;
+                confirmBtn.disabled = true;
+                confirmBtn.textContent = 'Removing…';
+                if (confirmEl) { confirmEl.classList.add('dh-media-modal-busy'); }
+                var form = pendingConfirmForm;
+                if (pendingConfirmSubmitter) {
+                    var hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = pendingConfirmSubmitter.name || 'decision';
+                    hidden.value = pendingConfirmSubmitter.value || 'approve';
+                    form.appendChild(hidden);
+                }
+                Array.prototype.forEach.call(form.querySelectorAll('button[type="submit"]'), function (btn) {
+                    btn.disabled = true;
+                });
+                // Submits directly, so the submit listener is not run a second time.
+                HTMLFormElement.prototype.submit.call(form);
+            });
+        }
+
+        if (confirmEl) {
+            confirmEl.addEventListener('hide.bs.modal', function (event) {
+                if (confirming) { event.preventDefault(); }
+            });
+            confirmEl.addEventListener('hidden.bs.modal', function () {
+                resetConfirm();
             });
         }
     }

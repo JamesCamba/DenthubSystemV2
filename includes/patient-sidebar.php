@@ -37,6 +37,7 @@ $asset_img = '../assets/images';
                 <span class="sidebar-group-label">Appointments</span>
                 <a class="nav-link <?php echo $current_page === 'calendar.php' ? 'active' : ''; ?>" href="calendar.php"><i class="bi bi-calendar3"></i> Calendar</a>
                 <a class="nav-link" href="../book-appointment.php"><i class="bi bi-calendar-plus"></i> Book Appointment</a>
+                <a class="nav-link <?php echo $current_page === 'records.php' ? 'active' : ''; ?>" href="records.php"><i class="bi bi-file-earmark-medical"></i> Records</a>
             </div>
         </nav>
         <div class="sidebar-rule" role="separator"></div>
@@ -72,6 +73,7 @@ $asset_img = '../assets/images';
             <span class="sidebar-group-label">Appointments</span>
             <a class="nav-link <?php echo $current_page === 'calendar.php' ? 'active' : ''; ?>" href="calendar.php"><i class="bi bi-calendar3"></i> Calendar</a>
             <a class="nav-link" href="../book-appointment.php"><i class="bi bi-calendar-plus"></i> Book Appointment</a>
+            <a class="nav-link <?php echo $current_page === 'records.php' ? 'active' : ''; ?>" href="records.php"><i class="bi bi-file-earmark-medical"></i> Records</a>
         </div>
     </nav>
     <div class="sidebar-rule" role="separator"></div>

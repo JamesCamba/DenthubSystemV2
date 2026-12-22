@@ -33,17 +33,21 @@ if (!$appointment) {
 
 // Handle reschedule (patient)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
-    $new_date = sanitize($_POST['reschedule_date'] ?? '');
-    $new_time = sanitize($_POST['reschedule_time'] ?? '');
-    $is_reschedulable = in_array($appointment['status'], ['pending', 'confirmed']);
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $reschedule_error = 'Security check failed. Please refresh the page and try again.';
+    } else {
+        $new_date = sanitize($_POST['reschedule_date'] ?? '');
+        $new_time = sanitize($_POST['reschedule_time'] ?? '');
+        $is_reschedulable = in_array($appointment['status'], ['pending', 'confirmed']);
 
-    if ($is_reschedulable && $new_date && $new_time) {
-        if (rescheduleAppointment($appointment_id, $new_date, $new_time, null)) {
-            header('Location: view-appointment.php?id=' . $appointment_id . '&rescheduled=1');
-            exit;
+        if ($is_reschedulable && $new_date && $new_time) {
+            if (rescheduleAppointment($appointment_id, $new_date, $new_time, null)) {
+                header('Location: view-appointment.php?id=' . $appointment_id . '&rescheduled=1');
+                exit;
+            }
         }
+        $reschedule_error = 'Failed to reschedule. Please ensure the slot is available.';
     }
-    $reschedule_error = 'Failed to reschedule. Please ensure the slot is available.';
 }
 ?>
 <!DOCTYPE html>
@@ -127,6 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
                         <hr>
                         <h6 class="mb-2">Reschedule Appointment</h6>
                         <form method="POST" action="" id="rescheduleForm" class="row g-2 align-items-end mb-3">
+                            <?php echo csrfField(); ?>
                             <input type="hidden" name="reschedule" value="1">
                             <div class="col-auto">
                                 <label class="form-label small mb-0">New Date</label>
@@ -157,6 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
                         <hr>
 
                         <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                            <a href="records.php" class="btn btn-outline-secondary">Back to Records</a>
                             <a href="dashboard.php" class="btn btn-primary">Back to Dashboard</a>
                         </div>
                     </div>

@@ -32,10 +32,13 @@ if (!function_exists('dhTreatmentHistorySummary')) {
 $records = treatmentRecordsForAppointment($recordAppointmentId);
 $imagesByRecord = treatmentImagesForRecords(array_map(function ($r) { return (int)$r['record_id']; }, $records));
 $history = appointmentHistoryFor($recordAppointmentId, $recordPatientView);
-$canWrite = !$recordPatientView && treatmentCanWrite() && treatmentCanAccessAppointment($recordAppointment);
+$window = treatmentRecordingWindow($recordAppointment);
+$canAccessRecords = treatmentCanAccessAppointment($recordAppointment);
+$canWrite = !$recordPatientView && $canAccessRecords && treatmentCanWrite() && $window['can_create'];
+$canModify = !$recordPatientView && $canAccessRecords && in_array($role, ['admin', 'dentist'], true) && $window['can_modify'];
 $canApprove = !$recordPatientView && in_array($role, ['admin', 'dentist'], true) && treatmentCanApproveDeletion((int)$recordAppointment['branch_id']);
-$canRequestDelete = !$recordPatientView && $role === 'receptionist';
-$canDeleteImages = !$recordPatientView && in_array($role, ['admin', 'dentist'], true);
+$canRequestDelete = !$recordPatientView && $canAccessRecords && $role === 'receptionist' && $window['can_modify'];
+$canDeleteImages = $canModify;
 $pending = $canApprove ? treatmentPendingDeletionRequests((int)$recordAppointment['branch_id']) : [];
 
 $services = getServices();
@@ -43,6 +46,18 @@ $services = getServices();
 <div class="dh-tr" id="treatmentRecords">
     <?php if (!empty($recordMessage)): ?>
         <div class="alert alert-<?php echo htmlspecialchars($recordMessage['type']); ?> py-2"><?php echo htmlspecialchars($recordMessage['message']); ?></div>
+    <?php endif; ?>
+
+    <?php if (!$recordPatientView && !$window['can_create']): ?>
+    <div class="card mb-3 dh-tr-unavailable dh-tr-unavailable--<?php echo htmlspecialchars($window['state']); ?>">
+        <div class="card-body d-flex align-items-start gap-2">
+            <i class="bi bi-lock-fill dh-tr-unavailable-icon" aria-hidden="true"></i>
+            <div>
+                <strong class="d-block">Treatment recording unavailable</strong>
+                <span class="dh-tr-unavailable-text"><?php echo htmlspecialchars($window['message']); ?></span>
+            </div>
+        </div>
+    </div>
     <?php endif; ?>
 
     <?php if ($canApprove && $pending): ?>
@@ -64,7 +79,7 @@ $services = getServices();
                         <input type="hidden" name="treatment_action" value="review_deletion">
                         <input type="hidden" name="request_id" value="<?php echo (int)$req['request_id']; ?>">
                         <input type="text" class="form-control form-control-sm" name="review_notes" maxlength="500" placeholder="Note (optional)">
-                        <button class="btn btn-sm btn-success" name="decision" value="approve" onclick="return confirm('Approve this deletion? The record is kept in history.')">Approve</button>
+                        <button class="btn btn-sm btn-success" name="decision" value="approve" data-tr-confirm-approve data-service="<?php echo htmlspecialchars($req['service_name'] ?? ''); ?>">Approve</button>
                         <button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Reject</button>
                     </form>
                 </div>
@@ -86,35 +101,46 @@ $services = getServices();
                 <?php $images = $imagesByRecord[(int)$record['record_id']] ?? []; ?>
                 <article class="dh-tr-record">
                     <header class="dh-tr-record-head">
-                        <div>
-                            <strong><?php echo htmlspecialchars($record['service_name']); ?></strong>
-                            <span class="text-muted small d-block">
-                                <?php echo htmlspecialchars(formatDateTimeUtcToApp($record['created_at'])); ?>
-                                <?php if (!$recordPatientView): ?>
-                                    · <?php echo htmlspecialchars(treatmentCreatorLabel($record)); ?>
-                                <?php endif; ?>
-                            </span>
+                        <div class="dh-tr-service-block">
+                            <span class="dh-tr-label">Service</span>
+                            <strong class="dh-tr-service"><?php echo htmlspecialchars($record['service_name']); ?></strong>
                         </div>
                         <?php if (!empty($record['follow_up_date'])): ?>
                             <span class="badge bg-info text-dark"><i class="bi bi-calendar-plus me-1"></i>Follow-up <?php echo htmlspecialchars(formatDate($record['follow_up_date'])); ?></span>
                         <?php endif; ?>
                     </header>
-                    <p class="dh-tr-details"><?php echo nl2br(htmlspecialchars($record['treatment_details'])); ?></p>
+                    <dl class="dh-tr-meta">
+                        <div class="dh-tr-meta-item">
+                            <dt class="dh-tr-label">Date</dt>
+                            <dd><?php echo htmlspecialchars(formatDateTimeUtcToApp($record['created_at'])); ?></dd>
+                        </div>
+                        <div class="dh-tr-meta-item">
+                            <dt class="dh-tr-label">Recorded by</dt>
+                            <dd><?php echo htmlspecialchars(treatmentCreatorName($record)); ?></dd>
+                        </div>
+                    </dl>
+                    <div class="dh-tr-section">
+                        <span class="dh-tr-label">Treatment Details</span>
+                        <p class="dh-tr-details"><?php echo nl2br(htmlspecialchars($record['treatment_details'])); ?></p>
+                    </div>
                     <?php if (!empty($record['notes'])): ?>
-                        <p class="dh-tr-notes"><strong>Notes:</strong> <?php echo nl2br(htmlspecialchars($record['notes'])); ?></p>
+                        <div class="dh-tr-section">
+                            <span class="dh-tr-label">Notes</span>
+                            <p class="dh-tr-notes"><?php echo nl2br(htmlspecialchars($record['notes'])); ?></p>
+                        </div>
                     <?php endif; ?>
 
                     <?php echo treatmentMediaGallery($images, $canDeleteImages, (string)$record['service_name']); ?>
 
                     <?php if (!$recordPatientView): ?>
                         <div class="dh-tr-actions">
-                            <?php if (in_array($role, ['admin', 'dentist'], true)): ?>
-                                <form method="POST" onsubmit="return confirm('Delete this treatment record? It stays in the audit history.')">
+                            <?php if ($canModify): ?>
+                                <form method="POST" class="dh-tr-delete-form" data-tr-confirm-form data-service="<?php echo htmlspecialchars($record['service_name']); ?>" data-date="<?php echo htmlspecialchars(formatDateTimeUtcToApp($record['created_at'])); ?>">
                                     <?php echo csrfField(); ?>
                                     <input type="hidden" name="treatment_action" value="delete_direct">
                                     <input type="hidden" name="record_type" value="treatment_record">
                                     <input type="hidden" name="record_id" value="<?php echo (int)$record['record_id']; ?>">
-                                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Delete record</button>
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Delete record</button>
                                 </form>
                             <?php elseif ($canRequestDelete): ?>
                                 <details class="dh-tr-request">
@@ -256,7 +282,7 @@ $services = getServices();
     </div>
 </div>
 
-<?php echo treatmentMediaAssets(!$recordPatientView); ?>
+<?php echo treatmentMediaAssets(!$recordPatientView, ($canModify || ($canApprove && $pending))); ?>
 
 <script>
 (function () {

@@ -2321,16 +2321,128 @@ body.denthub-app .dh-tr-record-head {
     margin-bottom: 0.45rem;
 }
 
+body.denthub-app .dh-tr-service-block {
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+body.denthub-app .dh-tr-service {
+    color: #F2F7FD;
+    font-size: 1.02rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+body.denthub-app .dh-tr-label {
+    display: block;
+    margin: 0;
+    color: #8A99AE;
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1.3;
+}
+
+body.denthub-app .dh-tr-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin: 0 0 0.55rem;
+}
+
+body.denthub-app .dh-tr-meta-item {
+    min-width: 0;
+}
+
+body.denthub-app .dh-tr-meta-item dd {
+    margin: 0.15rem 0 0;
+    color: #C9D6E7;
+    font-size: 0.86rem;
+    overflow-wrap: anywhere;
+}
+
+body.denthub-app .dh-tr-section {
+    margin-top: 0.55rem;
+}
+
 body.denthub-app .dh-tr-details {
-    margin-bottom: 0.4rem;
+    margin: 0.15rem 0 0;
+    color: #E2E8F0;
+    font-size: 0.92rem;
+    line-height: 1.5;
     white-space: normal;
     overflow-wrap: anywhere;
 }
 
 body.denthub-app .dh-tr-notes {
-    font-size: 0.9rem;
+    margin: 0.15rem 0 0;
     color: #A9B7CB;
+    font-size: 0.88rem;
+    line-height: 1.5;
     overflow-wrap: anywhere;
+}
+
+/* Unavailable / read-only treatment recording notice */
+body.denthub-app .dh-tr-unavailable {
+    border-style: dashed;
+    border-color: rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.5);
+}
+
+body.denthub-app .dh-tr-unavailable--cancelled,
+body.denthub-app .dh-tr-unavailable--no_show {
+    opacity: 0.82;
+}
+
+body.denthub-app .dh-tr-unavailable .card-body {
+    color: #A9B7CB;
+}
+
+body.denthub-app .dh-tr-unavailable-icon {
+    color: #94A3B8;
+    margin-top: 0.15rem;
+}
+
+body.denthub-app .dh-tr-unavailable-text {
+    display: block;
+    font-size: 0.86rem;
+    color: #A9B7CB;
+}
+
+/* Delete record confirmation modal */
+body.denthub-app .dh-tr-confirm-summary {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+}
+
+body.denthub-app .dh-tr-confirm-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--a-border, #1E293B);
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.55);
+}
+
+body.denthub-app .dh-tr-confirm-row dt {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #8A99AE;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+body.denthub-app .dh-tr-confirm-row dd {
+    margin: 0;
+    color: #F2F7FD;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    text-align: right;
 }
 
 body.denthub-app .dh-tr-gallery {
@@ -3068,6 +3180,16 @@ body.denthub-app .dh-rec-notifs li:last-child { border-bottom: 0; }
 
     body.denthub-app .dh-tr-approval-actions .btn {
         flex: 1 1 auto;
+    }
+
+    body.denthub-app .dh-tr-confirm-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.2rem;
+    }
+
+    body.denthub-app .dh-tr-confirm-row dd {
+        text-align: left;
     }
 
     body.denthub-app .dh-tr-viewer-footer {
