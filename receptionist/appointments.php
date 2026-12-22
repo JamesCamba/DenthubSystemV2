@@ -6,6 +6,7 @@ require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/listing-ui.php';
 
 requireRole('receptionist');
 
@@ -153,6 +154,7 @@ $returnQuery = array_filter([
     return $value !== '' && $value !== null;
 });
 $returnUrl = 'appointments.php' . ($returnQuery ? '?' . http_build_query($returnQuery) : '');
+$footerHtml = dhListingPagination($page, $totalPages, $total, $returnQuery, 'page', '', 'appointments');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -268,15 +270,7 @@ $returnUrl = 'appointments.php' . ($returnQuery ? '?' . http_build_query($return
                     </table>
                 </div>
             </div>
-            <?php if ($totalPages > 1): ?>
-                <div class="card-footer d-flex justify-content-between align-items-center">
-                    <span class="small text-muted">Page <?php echo $page; ?> of <?php echo $totalPages; ?> · <?php echo $total; ?> appointments</span>
-                    <div class="d-flex gap-2">
-                        <?php if ($page > 1): ?><a class="btn btn-sm btn-outline-primary" href="<?php echo htmlspecialchars(recPageUrl(['page' => $page - 1])); ?>">Previous</a><?php endif; ?>
-                        <?php if ($page < $totalPages): ?><a class="btn btn-sm btn-outline-primary" href="<?php echo htmlspecialchars(recPageUrl(['page' => $page + 1])); ?>">Next</a><?php endif; ?>
-                    </div>
-                </div>
-            <?php endif; ?>
+            <?php echo $footerHtml; ?>
         </div>
     </div>
     </main>

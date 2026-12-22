@@ -36,6 +36,7 @@ $current = basename($_SERVER['PHP_SELF']);
             <div class="sidebar-group">
                 <span class="sidebar-group-label">Clinic operations</span>
                 <a class="nav-link <?php echo $current === 'appointments.php' ? 'active' : ''; ?>" href="appointments.php"><i class="bi bi-calendar-check"></i> My Appointment</a>
+                <a class="nav-link <?php echo in_array($current, ['patients.php', 'view-patient.php'], true) ? 'active' : ''; ?>" href="patients.php"><i class="bi bi-people"></i> Patients</a>
                 <a class="nav-link <?php echo $current === 'schedule-manager.php' ? 'active' : ''; ?>" href="schedule-manager.php"><i class="bi bi-calendar-range"></i> Schedule Manager</a>
                 <a class="nav-link <?php echo $current === 'calendar.php' ? 'active' : ''; ?>" href="calendar.php"><i class="bi bi-calendar3"></i> Calendar</a>
             </div>
@@ -72,6 +73,7 @@ $current = basename($_SERVER['PHP_SELF']);
         <div class="sidebar-group">
             <span class="sidebar-group-label">Clinic operations</span>
             <a class="nav-link <?php echo $current === 'appointments.php' ? 'active' : ''; ?>" href="appointments.php"><i class="bi bi-calendar-check"></i> My Appointment</a>
+            <a class="nav-link <?php echo in_array($current, ['patients.php', 'view-patient.php'], true) ? 'active' : ''; ?>" href="patients.php"><i class="bi bi-people"></i> Patients</a>
             <a class="nav-link <?php echo $current === 'schedule-manager.php' ? 'active' : ''; ?>" href="schedule-manager.php"><i class="bi bi-calendar-range"></i> Schedule Manager</a>
             <a class="nav-link <?php echo $current === 'calendar.php' ? 'active' : ''; ?>" href="calendar.php"><i class="bi bi-calendar3"></i> Calendar</a>
         </div>

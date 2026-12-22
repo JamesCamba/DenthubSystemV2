@@ -6,6 +6,7 @@ require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/listing-ui.php';
 
 requireRole('dentist');
 
@@ -174,7 +175,7 @@ $dentistName = (string)($user['full_name'] ?? '');
 
 $paginationQuery = $_GET;
 unset($paginationQuery['updated'], $paginationQuery['error'], $paginationQuery['ajax']);
-$pagination_html = denthubPagination($page, $total_pages, $paginationQuery, 'page', 'appointmentsPagination');
+$pagination_html = dhListingPagination($page, $total_pages, $total_rows, $paginationQuery, 'page', 'appointmentsPagination', 'appointments');
 
 /**
  * Build the appointment table rows (shared by the page and the AJAX filter).
@@ -308,8 +309,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
         </form>
 
         <div class="card">
-            <div class="card-body">
-                <?php echo $pagination_html; ?>
+            <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0" id="appointmentsTable">
                         <thead>
@@ -323,7 +323,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
                                     return '?' . http_build_query($base);
                                 };
                                 ?>
-                                <th><a href="<?php echo htmlspecialchars($link('appointment_number')); ?>" class="text-decoration-none">Reference #</a> <?php if ($sort === 'appointment_number') echo $order === 'asc' ? '↑' : '↓'; ?></th>
+                                <th><a href="<?php echo htmlspecialchars($link('appointment_number')); ?>" class="text-decoration-none">Reference</a> <?php if ($sort === 'appointment_number') echo $order === 'asc' ? '↑' : '↓'; ?></th>
                                 <th><a href="<?php echo htmlspecialchars($link('patient')); ?>" class="text-decoration-none">Patient</a> <?php if ($sort === 'patient') echo $order === 'asc' ? '↑' : '↓'; ?></th>
                                 <th><a href="<?php echo htmlspecialchars($link('appointment_date')); ?>" class="text-decoration-none">Schedule</a> <?php if ($sort === 'appointment_date') echo $order === 'asc' ? '↑' : '↓'; ?></th>
                                 <th><a href="<?php echo htmlspecialchars($link('service')); ?>" class="text-decoration-none">Service</a> <?php if ($sort === 'service') echo $order === 'asc' ? '↑' : '↓'; ?></th>
@@ -338,6 +338,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
                     </table>
                 </div>
             </div>
+            <?php echo $pagination_html; ?>
         </div>
     </div>
 

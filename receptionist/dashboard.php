@@ -79,9 +79,6 @@ while ($row = $res->fetch_assoc()) {
     $recent[] = $row;
 }
 
-$notifications = notificationList(['user_id' => (int)($_SESSION['user_id'] ?? 0)], 'all', '', 5);
-$unread = notificationUnreadCount(['user_id' => (int)($_SESSION['user_id'] ?? 0)]);
-
 $pendingRequests = $db->prepare(
     "SELECT COUNT(*) AS c FROM deletion_requests dr
      LEFT JOIN treatment_records tr ON dr.record_type = 'treatment_record' AND tr.record_id = dr.record_id
@@ -142,15 +139,15 @@ $requestCount = (int)($pendingRequests->get_result()->fetch_assoc()['c'] ?? 0);
             </div>
             <div class="col-6 col-lg-3">
                 <div class="card h-100"><div class="card-body">
-                    <span class="text-muted small">Unread notifications</span>
-                    <h2 class="mb-0"><?php echo $unread; ?></h2>
-                    <span class="small text-muted"><?php echo $requestCount; ?> deletion request<?php echo $requestCount === 1 ? '' : 's'; ?></span>
+                    <span class="text-muted small">Deletion requests</span>
+                    <h2 class="mb-0"><?php echo $requestCount; ?></h2>
+                    <span class="small text-muted">awaiting approval</span>
                 </div></div>
             </div>
         </div>
 
         <div class="row g-4">
-            <div class="col-lg-8">
+            <div class="col-12">
                 <div class="card mb-4">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <h5 class="mb-0">Today's appointments</h5>
@@ -196,29 +193,6 @@ $requestCount = (int)($pendingRequests->get_result()->fetch_assoc()['c'] ?? 0);
                                         </a>
                                         <span class="badge bg-<?php echo getStatusBadge($item['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $item['status'])); ?></span>
                                         <span class="text-muted small"><?php echo htmlspecialchars(formatDateTimeUtcToApp($item['updated_at'] ?? '')); ?></span>
-                                    </li>
-                                <?php endforeach; ?>
-                            </ul>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-4">
-                <div class="card">
-                    <div class="card-header d-flex justify-content-between align-items-center">
-                        <h5 class="mb-0">Notifications</h5>
-                        <a href="#" class="small" onclick="document.getElementById('dhNotifButton').click(); return false;">Open center</a>
-                    </div>
-                    <div class="card-body">
-                        <?php if (!$notifications): ?>
-                            <p class="text-muted mb-0">No notifications yet.</p>
-                        <?php else: ?>
-                            <ul class="list-unstyled dh-rec-notifs mb-0">
-                                <?php foreach ($notifications as $note): ?>
-                                    <li>
-                                        <strong><?php echo htmlspecialchars($note['title']); ?></strong>
-                                        <span class="d-block small text-muted"><?php echo htmlspecialchars($note['message']); ?></span>
                                     </li>
                                 <?php endforeach; ?>
                             </ul>

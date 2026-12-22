@@ -47,7 +47,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $role = $user['role'];
     }
     $phone = sanitize($_POST['phone'] ?? '');
-    $branch_id = intval($_POST['branch_id'] ?? $user['branch_id']);
+    // An account's branch is fixed at creation. Ignore any branch_id sent in the
+    // request and keep the branch already stored on the account.
+    $existing_branch_id = (int)($user['branch_id'] ?? 0);
     // PostgreSQL: is_active is boolean – store as text and cast in SQL
     $is_active = isset($_POST['is_active']) ? 'true' : 'false';
 
@@ -67,9 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             // Update user (PostgreSQL boolean cast for is_active)
             $updStmt = $db->prepare("UPDATE users 
-                                     SET username = ?, email = ?, full_name = ?, role = ?, branch_id = ?, phone = ?, is_active = CAST(? AS BOOLEAN) 
+                                     SET username = ?, email = ?, full_name = ?, role = ?, phone = ?, is_active = CAST(? AS BOOLEAN)
                                      WHERE user_id = ?");
-            $updStmt->bind_param("ssssissi", $username, $email, $full_name, $role, $branch_id, $phone, $is_active, $user_id);
+            $updStmt->bind_param("ssssssi", $username, $email, $full_name, $role, $phone, $is_active, $user_id);
 
             if ($updStmt->execute()) {
                 // Handle dentist-specific data
@@ -78,15 +80,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!$dentist_id) {
                         $dStmt = $db->prepare("INSERT INTO dentists (user_id, license_number, branch_id, is_active)
                                                VALUES (?, ?, ?, TRUE)");
-                        $dStmt->bind_param("isi", $user_id, $license_number, $branch_id);
+                        $dStmt->bind_param("isi", $user_id, $license_number, $existing_branch_id);
                         if ($dStmt->execute()) {
                             $dentist_id = $db->insert_id;
                         }
                     } else {
                         $dStmt = $db->prepare("UPDATE dentists
-                                               SET license_number = ?, branch_id = ?, is_active = TRUE
+                                               SET license_number = ?, is_active = TRUE
                                                WHERE dentist_id = ?");
-                        $dStmt->bind_param("sii", $license_number, $branch_id, $dentist_id);
+                        $dStmt->bind_param("si", $license_number, $dentist_id);
                         $dStmt->execute();
                     }
 
