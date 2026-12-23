@@ -6,12 +6,14 @@ require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/booking-rules.php';
 
 requireRole('admin');
 
 $db = getDB();
 $error = '';
 $success = '';
+$blockedAppointments = [];
 
 $user_id = intval($_GET['id'] ?? 0);
 if ($user_id <= 0) {
@@ -55,10 +57,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $license_number = sanitize($_POST['license_number'] ?? '');
 
+    $existingRole = (string)($user['role'] ?? '');
+    $newIsActive = isset($_POST['is_active']);
+    if ($existingRole === 'dentist' && !empty($dentist_id) && (!$newIsActive || $role !== 'dentist')) {
+        $blockedAppointments = dentistFutureActiveAppointments((int)$dentist_id);
+    }
+
     if (empty($username) || empty($email) || empty($full_name)) {
         $error = 'Please fill in all required fields.';
     } elseif (!validateEmail($email)) {
         $error = 'Invalid email address.';
+    } elseif ($blockedAppointments) {
+        $error = 'This dentist still has ' . count($blockedAppointments)
+            . ' future pending or confirmed appointment(s). Reassign them to another active dentist before deactivating this account or changing its role.';
     } else {
         // Check uniqueness of username/email for other users
         $checkStmt = $db->prepare("SELECT user_id FROM users WHERE (username = ? OR email = ?) AND user_id <> ?");
@@ -76,19 +87,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($updStmt->execute()) {
                 // Handle dentist-specific data
                 if ($role === 'dentist') {
-                    // Ensure dentist record exists
+                    // Ensure dentist record exists and keep its is_active in sync
+                    // with the account status. Never delete the dentist record.
                     if (!$dentist_id) {
                         $dStmt = $db->prepare("INSERT INTO dentists (user_id, license_number, branch_id, is_active)
-                                               VALUES (?, ?, ?, TRUE)");
-                        $dStmt->bind_param("isi", $user_id, $license_number, $existing_branch_id);
+                                               VALUES (?, ?, ?, CAST(? AS BOOLEAN))");
+                        $dStmt->bind_param("isis", $user_id, $license_number, $existing_branch_id, $is_active);
                         if ($dStmt->execute()) {
                             $dentist_id = $db->insert_id;
                         }
                     } else {
                         $dStmt = $db->prepare("UPDATE dentists
-                                               SET license_number = ?, is_active = TRUE
+                                               SET license_number = ?, is_active = CAST(? AS BOOLEAN)
                                                WHERE dentist_id = ?");
-                        $dStmt->bind_param("si", $license_number, $dentist_id);
+                        $dStmt->bind_param("ssi", $license_number, $is_active, $dentist_id);
                         $dStmt->execute();
                     }
 
@@ -153,7 +165,22 @@ if (isset($_GET['updated'])) {
         </div>
 
         <?php if ($error): ?>
-            <div class="alert alert-danger"><?php echo $error; ?></div>
+            <div class="alert alert-danger">
+                <?php echo htmlspecialchars($error); ?>
+                <?php if ($blockedAppointments): ?>
+                    <ul class="mb-0 mt-2">
+                        <?php foreach ($blockedAppointments as $appointment): ?>
+                            <li>
+                                <a href="view-appointment.php?id=<?php echo (int)$appointment['appointment_id']; ?>">
+                                    <?php echo htmlspecialchars((string)$appointment['appointment_number']); ?>
+                                </a>
+                                &mdash; <?php echo htmlspecialchars((string)$appointment['appointment_date'] . ' ' . substr((string)$appointment['appointment_time'], 0, 5)); ?>
+                                (<?php echo htmlspecialchars(ucfirst((string)$appointment['status'])); ?>)
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
         <?php endif; ?>
 
         <?php if ($success): ?>

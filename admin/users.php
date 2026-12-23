@@ -6,15 +6,49 @@ require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/booking-rules.php';
 
 requireRole('admin');
 
 $db = getDB();
+$actionError = '';
+$actionSuccess = '';
+$blockedAppointments = [];
+
+// Dentist accounts are never deleted. The only account actions here are
+// Deactivate and Reactivate, enforced server-side.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['dentist_action'])) {
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $actionError = 'Security check failed. Please refresh the page and try again.';
+    } else {
+        $action = strtolower(trim((string)($_POST['dentist_action'] ?? '')));
+        $dentistId = (int)($_POST['dentist_id'] ?? 0);
+        if ($action === 'delete' || $action === 'delete_dentist' || $action === 'remove' || str_contains($action, 'delete')) {
+            $actionError = 'Dentist accounts cannot be deleted. Deactivate the account instead.';
+        } elseif ($action === 'deactivate' || $action === 'reactivate') {
+            $result = $action === 'deactivate'
+                ? deactivateDentistAccount($dentistId, $_SESSION['user_id'] ?? null)
+                : reactivateDentistAccount($dentistId, $_SESSION['user_id'] ?? null);
+            if (!empty($result['ok'])) {
+                $actionSuccess = $action === 'deactivate'
+                    ? 'Dentist account deactivated. Its appointment history was kept.'
+                    : 'Dentist account reactivated.';
+            } else {
+                $actionError = (string)($result['error'] ?? 'The dentist account could not be updated.');
+                $blockedAppointments = $result['appointments'] ?? [];
+            }
+        } else {
+            $actionError = 'Unknown account action.';
+        }
+    }
+}
 
 // List columns only. Username and phone are not loaded here.
-$users = $db->query("SELECT u.user_id, u.full_name, u.email, u.role, u.is_active, u.created_at, b.branch_name
+$users = $db->query("SELECT u.user_id, u.full_name, u.email, u.role, u.is_active, u.created_at,
+                            b.branch_name, d.dentist_id, d.is_active AS dentist_active
                      FROM users u
                      LEFT JOIN branches b ON u.branch_id = b.branch_id
+                     LEFT JOIN dentists d ON d.user_id = u.user_id
                      ORDER BY u.created_at DESC");
 ?>
 <!DOCTYPE html>
@@ -40,7 +74,33 @@ $users = $db->query("SELECT u.user_id, u.full_name, u.email, u.role, u.is_active
                 <i class="bi bi-plus-circle"></i> Add New User
             </button>
         </div>
-        <div id="userPageAlert"></div>
+        <div id="userPageAlert">
+            <?php if ($actionError !== ''): ?>
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <?php echo htmlspecialchars($actionError); ?>
+                    <?php if ($blockedAppointments): ?>
+                        <ul class="mb-0 mt-2">
+                            <?php foreach ($blockedAppointments as $appointment): ?>
+                                <li>
+                                    <a href="view-appointment.php?id=<?php echo (int)$appointment['appointment_id']; ?>">
+                                        <?php echo htmlspecialchars((string)$appointment['appointment_number']); ?>
+                                    </a>
+                                    &mdash; <?php echo htmlspecialchars((string)$appointment['appointment_date'] . ' ' . substr((string)$appointment['appointment_time'], 0, 5)); ?>
+                                    (<?php echo htmlspecialchars(ucfirst((string)$appointment['status'])); ?>)
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            <?php endif; ?>
+            <?php if ($actionSuccess !== ''): ?>
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <?php echo htmlspecialchars($actionSuccess); ?>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            <?php endif; ?>
+        </div>
 
         <!-- Users Table -->
         <div class="card">
@@ -79,15 +139,31 @@ $users = $db->query("SELECT u.user_id, u.full_name, u.email, u.role, u.is_active
                                         </td>
                                         <td><?php echo htmlspecialchars($user['branch_name'] ?: 'N/A'); ?></td>
                                         <td>
-                                            <span class="badge bg-<?php echo $user['is_active'] ? 'success' : 'danger'; ?>">
-                                                <?php echo $user['is_active'] ? 'Active' : 'Inactive'; ?>
+                                            <?php
+                                            $accountActive = dbBool($user['is_active'] ?? null);
+                                            $dentistRecordActive = $user['role'] !== 'dentist' || dbBool($user['dentist_active'] ?? null);
+                                            $isActive = $accountActive && $dentistRecordActive;
+                                            ?>
+                                            <span class="badge bg-<?php echo $isActive ? 'success' : 'danger'; ?>">
+                                                <?php echo $isActive ? 'Active' : 'Inactive'; ?>
                                             </span>
                                         </td>
                                         <td class="text-nowrap"><?php echo formatDate($user['created_at']); ?></td>
-                                        <td>
+                                        <td class="text-nowrap">
                                             <a href="edit-user.php?id=<?php echo $user['user_id']; ?>" class="btn btn-sm btn-outline-primary">
                                                 Edit
                                             </a>
+                                            <?php if ($user['role'] === 'dentist' && !empty($user['dentist_id'])): ?>
+                                                <form method="POST" action="users.php" class="d-inline"
+                                                      onsubmit="return confirm('<?php echo $isActive ? 'Deactivate this dentist account? Appointment history is kept.' : 'Reactivate this dentist account?'; ?>');">
+                                                    <?php echo csrfField(); ?>
+                                                    <input type="hidden" name="dentist_id" value="<?php echo (int)$user['dentist_id']; ?>">
+                                                    <input type="hidden" name="dentist_action" value="<?php echo $isActive ? 'deactivate' : 'reactivate'; ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-<?php echo $isActive ? 'warning' : 'success'; ?>">
+                                                        <?php echo $isActive ? 'Deactivate' : 'Reactivate'; ?>
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endwhile; ?>

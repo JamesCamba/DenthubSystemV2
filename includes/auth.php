@@ -100,7 +100,16 @@ function login($username_or_email, $password) {
     $db = getDB();
     // Try to find user by username or email
     // PostgreSQL: use boolean comparison with TRUE instead of integer 1
-    $stmt = $db->prepare("SELECT user_id, username, email, password_hash, full_name, role, branch_id, must_change_password FROM users WHERE (username = ? OR email = ?) AND is_active = TRUE");
+    // An inactive dentist record also blocks login, even if the users row was
+    // changed separately. Deactivation sets both rows to inactive.
+    $stmt = $db->prepare("SELECT u.user_id, u.username, u.email, u.password_hash, u.full_name, u.role, u.branch_id, u.must_change_password
+                          FROM users u
+                          WHERE (u.username = ? OR u.email = ?)
+                            AND u.is_active = TRUE
+                            AND (u.role <> 'dentist' OR EXISTS (
+                                SELECT 1 FROM dentists d
+                                WHERE d.user_id = u.user_id AND d.is_active = TRUE
+                            ))");
     $stmt->bind_param("ss", $username_or_email, $username_or_email);
     $stmt->execute();
     $result = $stmt->get_result();

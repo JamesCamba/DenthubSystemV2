@@ -419,22 +419,18 @@ function getClinicOperatingHours($branch_id) {
 }
 
 function dentistIsAssignedToBranch($dentist_id, $branch_id) {
-    static $cache = [];
     $dentist_id = (int)$dentist_id;
     $branch_id = (int)$branch_id;
     if ($dentist_id <= 0 || $branch_id <= 0) {
         return false;
     }
-    $key = $dentist_id . '|' . $branch_id;
-    if (array_key_exists($key, $cache)) {
-        return $cache[$key];
-    }
+    // No static cache here: a deactivation must take effect immediately, even
+    // later in the same request that performed it.
     $db = getDB();
     $stmt = $db->prepare("SELECT 1 FROM dentists d JOIN users u ON u.user_id = d.user_id WHERE d.dentist_id = ? AND d.branch_id = ? AND d.is_active = TRUE AND u.is_active = TRUE LIMIT 1");
     $stmt->bind_param("ii", $dentist_id, $branch_id);
     $stmt->execute();
-    $cache[$key] = $stmt->get_result()->num_rows > 0;
-    return $cache[$key];
+    return $stmt->get_result()->num_rows > 0;
 }
 
 /** True when the dentist is qualified (service mastery) for the service. */

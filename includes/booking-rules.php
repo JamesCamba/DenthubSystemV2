@@ -251,6 +251,10 @@ function bookingValidateOnPdo(
         return 'The clinic is closed on the selected date.';
     }
 
+    // FOR SHARE serializes this check with dentist deactivation: deactivation
+    // takes FOR UPDATE on the same rows, so either it commits first and this
+    // validation sees is_active = FALSE, or this booking commits first and the
+    // deactivation then sees the new future appointment and refuses.
     $dentist = bookingStatement(
         $pdo,
         'SELECT d.dentist_id
@@ -260,7 +264,8 @@ function bookingValidateOnPdo(
             AND d.branch_id = ?
             AND d.is_active = TRUE
             AND u.is_active = TRUE
-          LIMIT 1',
+          LIMIT 1
+          FOR SHARE OF d, u',
         [$dentistId, $branchId]
     )->fetchColumn();
     if (!$dentist) {
@@ -663,22 +668,169 @@ function createAppointmentAtomic(array $data): array
 }
 
 /**
- * Assign a specific dentist to an existing future pending/confirmed appointment
- * that has no dentist. Only the dentist_id is changed; appointment id, number,
- * patient, service, date/time and every other field are preserved.
+ * Future pending/confirmed appointments assigned to a dentist.
+ *
+ * "Future" is judged with the clinic timezone (Asia/Manila), not a
+ * browser-supplied clock. Used before deactivation so an Admin must reassign
+ * these appointments first.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function dentistFutureActiveAppointments(int $dentistId, ?PDO $pdo = null): array
+{
+    if ($dentistId <= 0) {
+        return [];
+    }
+    $now = bookingNow()->format('Y-m-d H:i:s');
+    $sql = "SELECT a.appointment_id, a.appointment_number, a.appointment_date, a.appointment_time,
+                   a.status, p.first_name, p.last_name
+              FROM appointments a
+              JOIN patients p ON p.patient_id = a.patient_id
+             WHERE a.dentist_id = ?
+               AND a.status IN ('pending', 'confirmed')
+               AND (a.appointment_date + a.appointment_time) > ?::timestamp
+             ORDER BY a.appointment_date, a.appointment_time, a.appointment_id";
+
+    if ($pdo instanceof PDO) {
+        return bookingStatement($pdo, $sql, [$dentistId, $now])->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    $db = getDB();
+    $stmt = $db->prepare($sql);
+    $stmt->bind_param('is', $dentistId, $now);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $rows = [];
+    while ($row = $result->fetch_assoc()) {
+        $rows[] = $row;
+    }
+    return $rows;
+}
+
+/**
+ * Deactivate or reactivate a dentist account using the existing is_active
+ * convention on both users and dentists.
+ *
+ * Deactivation is refused while the dentist still has future pending or
+ * confirmed appointments. No appointment, treatment record or dentist row is
+ * ever deleted or edited here.
+ *
+ * @return array{ok:bool,error:?string,appointments:array<int,array<string,mixed>>}
+ */
+function setDentistAccountActive(int $dentistId, bool $active, ?int $actorUserId = null): array
+{
+    if ($dentistId <= 0) {
+        return ['ok' => false, 'error' => 'Please choose a valid dentist account.', 'appointments' => []];
+    }
+
+    $pdo = Database::createPDO(true);
+    try {
+        $pdo->beginTransaction();
+        bookingStatement($pdo, 'SELECT 1')->fetchColumn();
+
+        $row = bookingStatement(
+            $pdo,
+            "SELECT d.dentist_id, d.user_id, d.is_active AS dentist_active,
+                    u.role, u.is_active AS user_active, u.full_name
+               FROM dentists d
+               JOIN users u ON u.user_id = d.user_id
+              WHERE d.dentist_id = ?
+              FOR UPDATE OF d, u",
+            [$dentistId]
+        )->fetch(PDO::FETCH_ASSOC);
+
+        if (!$row) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'Dentist account not found.', 'appointments' => []];
+        }
+        if ((string)$row['role'] !== 'dentist') {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'This account is no longer a dentist account.', 'appointments' => []];
+        }
+
+        if (!$active) {
+            $future = dentistFutureActiveAppointments($dentistId, $pdo);
+            if ($future) {
+                $pdo->rollBack();
+                $count = count($future);
+                return [
+                    'ok' => false,
+                    'error' => 'This dentist still has ' . $count
+                        . ' future pending or confirmed appointment(s). Reassign them to another active dentist first.',
+                    'appointments' => $future,
+                ];
+            }
+        }
+
+        // Cast explicitly: the compatibility layer binds values as strings.
+        bookingStatement(
+            $pdo,
+            'UPDATE dentists SET is_active = CAST(? AS BOOLEAN) WHERE dentist_id = ?',
+            [$active ? 'true' : 'false', $dentistId]
+        );
+        bookingStatement(
+            $pdo,
+            'UPDATE users SET is_active = CAST(? AS BOOLEAN), updated_at = NOW() WHERE user_id = ?',
+            [$active ? 'true' : 'false', (int)$row['user_id']]
+        );
+
+        $pdo->commit();
+
+        if (function_exists('logActivity')) {
+            logActivity(
+                $active ? 'dentist_reactivated' : 'dentist_deactivated',
+                ($active ? 'Reactivated' : 'Deactivated') . " dentist account #{$dentistId} ({$row['full_name']})",
+                $actorUserId,
+                null
+            );
+        }
+
+        return ['ok' => true, 'error' => null, 'appointments' => []];
+    } catch (Throwable $e) {
+        $state = $e instanceof PDOException ? (string)($e->errorInfo[0] ?? $e->getCode()) : '';
+        $detail = $e instanceof PDOException ? (string)($e->errorInfo[2] ?? $e->getMessage()) : $e->getMessage();
+        if ($pdo->inTransaction()) {
+            try {
+                $pdo->rollBack();
+            } catch (Throwable $rollbackError) {
+                error_log('setDentistAccountActive rollback failed: ' . $rollbackError->getMessage());
+            }
+        }
+        error_log(sprintf('setDentistAccountActive failed: dentist=%d active=%d sqlstate=%s detail=%s', $dentistId, $active ? 1 : 0, $state, $detail));
+        return ['ok' => false, 'error' => 'The dentist account could not be updated. Please try again.', 'appointments' => []];
+    }
+}
+
+/** Deactivate a dentist account; refused while future active appointments exist. */
+function deactivateDentistAccount(int $dentistId, ?int $actorUserId = null): array
+{
+    return setDentistAccountActive($dentistId, false, $actorUserId);
+}
+
+/** Reactivate a deactivated dentist account. */
+function reactivateDentistAccount(int $dentistId, ?int $actorUserId = null): array
+{
+    return setDentistAccountActive($dentistId, true, $actorUserId);
+}
+
+/**
+ * Assign a specific dentist to an existing future pending/confirmed appointment,
+ * or reassign an already assigned appointment to a different dentist. Only the
+ * dentist_id is changed; appointment id, number, patient, service, date/time,
+ * status and every other field are preserved.
  *
  * Uses the same dedicated PDO connection, transaction, advisory lock, rule
  * revalidation and overlap check as booking and rescheduling.
  *
- * @return array{ok:bool,error:?string}
+ * @return array{ok:bool,error:?string,reassigned:bool}
  */
 function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $actorUserId = null): array
 {
     if ($appointmentId <= 0) {
-        return ['ok' => false, 'error' => 'Invalid appointment.'];
+        return ['ok' => false, 'error' => 'Invalid appointment.', 'reassigned' => false];
     }
     if ($dentistId <= 0) {
-        return ['ok' => false, 'error' => 'Please choose a dentist.'];
+        return ['ok' => false, 'error' => 'Please choose a dentist.', 'reassigned' => false];
     }
 
     $pdo = Database::createPDO(true);
@@ -698,22 +850,24 @@ function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $ac
 
         if (!$apt) {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => 'Appointment not found.'];
+            return ['ok' => false, 'error' => 'Appointment not found.', 'reassigned' => false];
         }
         if (!in_array($apt['status'], ['pending', 'confirmed'], true)) {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => 'Only pending or confirmed appointments can be assigned a dentist.'];
+            return ['ok' => false, 'error' => 'Only pending or confirmed appointments can be assigned a dentist.', 'reassigned' => false];
         }
-        if (!empty($apt['dentist_id'])) {
+        $currentDentistId = !empty($apt['dentist_id']) ? (int)$apt['dentist_id'] : null;
+        if ($currentDentistId === $dentistId) {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => 'This appointment already has an assigned dentist.'];
+            return ['ok' => false, 'error' => 'This appointment already has that dentist assigned.', 'reassigned' => false];
         }
+        $reassigned = $currentDentistId !== null;
 
         $date = (string)$apt['appointment_date'];
         $time = normalizeBookingTime((string)$apt['appointment_time']);
         if ($time === null) {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => 'The appointment time is invalid.'];
+            return ['ok' => false, 'error' => 'The appointment time is invalid.', 'reassigned' => false];
         }
 
         $now = bookingNow();
@@ -724,7 +878,7 @@ function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $ac
         );
         if (!$scheduled || $scheduled <= $now) {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => 'Only future appointments can be assigned a dentist.'];
+            return ['ok' => false, 'error' => 'Only future appointments can be assigned a dentist.', 'reassigned' => false];
         }
 
         bookingStatement(
@@ -748,7 +902,7 @@ function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $ac
         );
         if ($ruleError !== null) {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => $ruleError];
+            return ['ok' => false, 'error' => $ruleError, 'reassigned' => false];
         }
 
         $duration = $apt['duration_minutes'] !== null
@@ -756,7 +910,7 @@ function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $ac
             : 30;
         if (bookingHasOverlapOnPdo($pdo, $dentistId, $date, $time, $duration, $appointmentId)) {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.'];
+            return ['ok' => false, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.', 'reassigned' => false];
         }
 
         $updated = bookingStatement(
@@ -764,21 +918,21 @@ function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $ac
             "UPDATE appointments
                 SET dentist_id = ?, updated_at = NOW()
               WHERE appointment_id = ?
-                AND dentist_id IS NULL
+                AND dentist_id IS NOT DISTINCT FROM ?
                 AND status IN ('pending', 'confirmed')",
-            [$dentistId, $appointmentId]
+            [$dentistId, $appointmentId, $currentDentistId]
         );
         if ($updated->rowCount() !== 1) {
             $pdo->rollBack();
-            return ['ok' => false, 'error' => 'This appointment changed. Please refresh the page and try again.'];
+            return ['ok' => false, 'error' => 'This appointment changed. Please refresh the page and try again.', 'reassigned' => false];
         }
 
         $pdo->commit();
 
         if (function_exists('logActivity')) {
             logActivity(
-                'appointment_dentist_assigned',
-                "Appointment {$apt['appointment_number']} assigned to dentist #{$dentistId}",
+                $reassigned ? 'appointment_dentist_reassigned' : 'appointment_dentist_assigned',
+                "Appointment {$apt['appointment_number']} " . ($reassigned ? 'reassigned' : 'assigned') . " to dentist #{$dentistId}",
                 $actorUserId,
                 null
             );
@@ -786,13 +940,13 @@ function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $ac
         if (function_exists('appointmentHistoryLog')) {
             appointmentHistoryLog(
                 $appointmentId,
-                'dentist_assigned',
-                'Dentist #' . $dentistId . ' assigned to the appointment.',
+                $reassigned ? 'dentist_reassigned' : 'dentist_assigned',
+                ($reassigned ? 'Dentist changed from #' . $currentDentistId . ' to #' : 'Dentist #') . $dentistId . '.',
                 'staff'
             );
         }
 
-        return ['ok' => true, 'error' => null];
+        return ['ok' => true, 'error' => null, 'reassigned' => $reassigned];
     } catch (Throwable $e) {
         $state = $e instanceof PDOException ? (string)($e->errorInfo[0] ?? $e->getCode()) : '';
         $detail = $e instanceof PDOException ? (string)($e->errorInfo[2] ?? $e->getMessage()) : $e->getMessage();
@@ -805,8 +959,8 @@ function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $ac
         }
         error_log(sprintf('assignDentistToAppointment failed: sqlstate=%s detail=%s message=%s', $state, $detail, $e->getMessage()));
         if ($state === '23P01' || ($state === '23505' && stripos($detail, 'appointment_number') === false)) {
-            return ['ok' => false, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.'];
+            return ['ok' => false, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.', 'reassigned' => false];
         }
-        return ['ok' => false, 'error' => 'The dentist could not be assigned. Please try again.'];
+        return ['ok' => false, 'error' => 'The dentist could not be assigned. Please try again.', 'reassigned' => false];
     }
 }

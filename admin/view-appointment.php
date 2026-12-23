@@ -103,11 +103,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
     }
 }
 
+$assignmentNotice = '';
 $assignDentists = [];
-if ($isAdmin && in_array($appointment['status'], ['pending', 'confirmed'], true) && empty($appointment['dentist_id'])) {
+$appointmentActive = in_array($appointment['status'], ['pending', 'confirmed'], true);
+$appointmentTime = normalizeBookingTime((string)($appointment['appointment_time'] ?? ''));
+$appointmentScheduled = $appointmentTime !== null
+    ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)$appointment['appointment_date'] . ' ' . $appointmentTime, bookingNow()->getTimezone())
+    : false;
+$canManageDentist = $isAdmin && $appointmentActive && $appointmentScheduled && $appointmentScheduled > bookingNow();
+$currentDentistId = (int)($appointment['dentist_id'] ?? 0);
+if ($canManageDentist) {
     $assignList = getDentists(true, (int)$appointment['service_id'], (int)$appointment['branch_id']);
     while ($d = $assignList->fetch_assoc()) {
+        if ((int)$d['dentist_id'] === $currentDentistId) {
+            continue;
+        }
         $assignDentists[] = $d;
+    }
+    if (!$assignDentists) {
+        $assignmentNotice = $currentDentistId > 0
+            ? 'No other active dentists are qualified for this service at this branch.'
+            : 'No active dentists are qualified for this service at this branch.';
     }
 }
 
@@ -170,7 +186,7 @@ $recordPatientView = false;
         <?php endif; ?>
         <?php if (isset($_GET['assigned'])): ?>
             <div class="alert alert-success alert-dismissible fade show">
-                Dentist assigned to the appointment successfully.
+                Dentist assignment updated successfully.
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         <?php endif; ?>
@@ -181,19 +197,23 @@ $recordPatientView = false;
             </div>
         <?php endif; ?>
 
-        <?php if ($isAdmin && in_array($appointment['status'], ['pending', 'confirmed'], true) && empty($appointment['dentist_id'])): ?>
+        <?php if ($canManageDentist): ?>
             <div class="card mb-4">
-                <div class="card-header"><h5 class="mb-0">Assign a Dentist</h5></div>
+                <div class="card-header"><h5 class="mb-0"><?php echo $currentDentistId > 0 ? 'Reassign Dentist' : 'Assign a Dentist'; ?></h5></div>
                 <div class="card-body">
-                    <p class="text-muted">This active appointment has no assigned dentist. Assign a qualified dentist so it can be managed and rescheduled.</p>
+                    <?php if ($currentDentistId > 0): ?>
+                        <p class="text-muted">Change the dentist for this active appointment. The appointment ID, number, patient, service, date, time and status stay the same. Current dentist: <strong><?php echo htmlspecialchars((string)($appointment['dentist_name'] ?? ('#' . $currentDentistId))); ?></strong>.</p>
+                    <?php else: ?>
+                        <p class="text-muted">This active appointment has no assigned dentist. Assign a qualified dentist so it can be managed and rescheduled.</p>
+                    <?php endif; ?>
                     <?php if (!$assignDentists): ?>
-                        <div class="alert alert-warning mb-0">No active dentists are qualified for this service at this branch.</div>
+                        <div class="alert alert-warning mb-0"><?php echo htmlspecialchars($assignmentNotice ?: 'No active dentists are qualified for this service at this branch.'); ?></div>
                     <?php else: ?>
                         <form method="POST" action="" class="row g-2 align-items-end">
                             <?php echo csrfField(); ?>
                             <input type="hidden" name="assign_dentist" value="1">
                             <div class="col-md-8">
-                                <label class="form-label" for="assign_dentist_id">Dentist <span class="text-danger">*</span></label>
+                                <label class="form-label" for="assign_dentist_id"><?php echo $currentDentistId > 0 ? 'New dentist' : 'Dentist'; ?> <span class="text-danger">*</span></label>
                                 <select class="form-select" name="assign_dentist_id" id="assign_dentist_id" required>
                                     <option value="">Select dentist...</option>
                                     <?php foreach ($assignDentists as $d): ?>
@@ -202,7 +222,7 @@ $recordPatientView = false;
                                 </select>
                             </div>
                             <div class="col-md-4">
-                                <button type="submit" class="btn btn-primary">Assign Dentist</button>
+                                <button type="submit" class="btn btn-primary"><?php echo $currentDentistId > 0 ? 'Reassign Dentist' : 'Assign Dentist'; ?></button>
                             </div>
                         </form>
                     <?php endif; ?>

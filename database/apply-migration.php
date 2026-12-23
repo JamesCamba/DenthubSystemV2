@@ -264,6 +264,26 @@ SQL,
                AND pg_get_constraintdef(oid) ILIKE '%dentist_id IS NOT NULL%'
                AND pg_get_constraintdef(oid) ILIKE '%pending%'
                AND pg_get_constraintdef(oid) ILIKE '%confirmed%')",
+        'dentist appointment foreign key prevents silent nulling' => "SELECT EXISTS (
+             SELECT 1 FROM pg_constraint
+             WHERE conrelid = to_regclass('public.appointments')
+               AND contype = 'f'
+               AND conname = 'appointments_dentist_id_fkey'
+               AND confrelid = to_regclass('public.dentists')
+               AND confdeltype = 'r'
+               AND convalidated = TRUE)",
+        'dentist records cannot be permanently deleted' => "SELECT EXISTS (
+             SELECT 1 FROM pg_trigger
+             WHERE tgrelid = to_regclass('public.dentists')
+               AND tgname = 'dentists_prevent_delete'
+               AND tgenabled <> 'D'
+               AND NOT tgisinternal)",
+        'dentist user accounts cannot be permanently deleted' => "SELECT EXISTS (
+             SELECT 1 FROM pg_trigger
+             WHERE tgrelid = to_regclass('public.users')
+               AND tgname = 'users_prevent_dentist_delete'
+               AND tgenabled <> 'D'
+               AND NOT tgisinternal)",
     ];
 }
 
@@ -343,6 +363,12 @@ function reportSqlError(PDOException $e, string $file, string $sql): void
 
 try {
     $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s;sslmode=%s', DB_HOST, DB_PORT, DB_NAME, DB_SSLMODE);
+    // Optional libpq connection options (environment only, e.g. Neon SNI
+    // endpoint=... or an isolated test search_path). Production leaves it unset.
+    $pgsqlOptions = getenv('DB_PGSQL_OPTIONS');
+    if (is_string($pgsqlOptions) && trim($pgsqlOptions) !== '') {
+        $dsn .= ';options=' . trim($pgsqlOptions);
+    }
     $pdo = new PDO($dsn, DB_USER, DB_PASS, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_EMULATE_PREPARES => false,
