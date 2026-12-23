@@ -14,6 +14,8 @@ class MySQLiCompatibleStatement {
     private $params = [];
     private $types = '';
     private $result = null;
+    /** Rows changed by the last executed statement (like mysqli affected_rows). */
+    public $affected_rows = 0;
 
     public function __construct($pdoStatement) {
         $this->pdoStatement = $pdoStatement;
@@ -50,7 +52,9 @@ class MySQLiCompatibleStatement {
                 $this->pdoStatement->bindValue($i + 1, $value, $pdoType);
             }
         }
-        return $this->pdoStatement->execute();
+        $ok = $this->pdoStatement->execute();
+        $this->affected_rows = $ok ? (int)$this->pdoStatement->rowCount() : 0;
+        return $ok;
     }
 
     public function get_result() {
@@ -265,6 +269,12 @@ class Database {
             DB_NAME,
             DB_SSLMODE
         );
+        // Optional libpq connection options (environment only, e.g. Neon SNI
+        // endpoint=... or an isolated test search_path). Production leaves it unset.
+        $pgsqlOptions = getenv('DB_PGSQL_OPTIONS');
+        if (is_string($pgsqlOptions) && trim($pgsqlOptions) !== '') {
+            $dsn .= ';options=' . trim($pgsqlOptions);
+        }
 
         return new PDO($dsn, DB_USER, DB_PASS, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,

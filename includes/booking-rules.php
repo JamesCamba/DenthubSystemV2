@@ -3,24 +3,38 @@
  * Denthub Dental Clinic - Booking rules
  *
  * One implementation of the booking window shared by patient booking,
- * admin creation, rescheduling and availability listing:
+ * admin creation, rescheduling, dentist assignment and availability listing:
  *  - Asia/Manila server time, never a browser-supplied clock
- *  - same-day booking allowed only at least 3 hours ahead
- *  - clinic hours, blocked dates, dentist branch and dentist schedule
- *  - atomic insert/reschedule protected by a transaction + advisory lock
- *    and by the appointments_no_dentist_overlap exclusion constraint
+ *  - same-day booking allowed only at least 1 hour ahead
+ *  - clinic hours, blocked dates, dentist branch, service qualification and schedule
+ *  - a specific dentist is always required for an active appointment
+ *  - atomic insert/reschedule protected by a transaction + advisory lock,
+ *    the appointments_no_dentist_overlap exclusion constraint and the
+ *    active-appointment-requires-dentist check constraint
  */
 
 require_once __DIR__ . '/database.php';
 
 if (!defined('BOOKING_LEAD_MINUTES')) {
-    define('BOOKING_LEAD_MINUTES', 180);
+    define('BOOKING_LEAD_MINUTES', 60);
 }
 
 /** Current time in the clinic timezone. */
 function bookingNow(): DateTimeImmutable
 {
     return new DateTimeImmutable('now', new DateTimeZone(defined('TIMEZONE') ? TIMEZONE : 'Asia/Manila'));
+}
+
+/** Read a PostgreSQL boolean value coming through the compatibility layer. */
+function bookingDbTrue($value): bool
+{
+    if (is_bool($value)) {
+        return $value;
+    }
+    if ($value === null) {
+        return false;
+    }
+    return in_array(strtolower((string)$value), ['1', 't', 'true', 'y', 'yes', 'on'], true);
 }
 
 /** Normalize "H:i" / "H:i:s" to "H:i:s". Returns null for an invalid value. */
@@ -49,22 +63,37 @@ function normalizeBookingDate($date): ?string
 }
 
 /**
- * Earliest bookable appointment moment: now + 3 hours, rounded up to the next
- * whole minute. A slot exactly 3 hours ahead is allowed.
+ * Stored appointment duration for a service. This is the same calculation
+ * createAppointmentAtomic() stores in appointments.duration_minutes.
  */
-function bookingEarliestMoment(): DateTimeImmutable
+function bookingDurationForService($serviceDuration): int
 {
-    // Round down to the minute: a slot at the exact 3-hour mark is allowed even
-    // though the server clock carries seconds.
-    $earliest = bookingNow()->modify('+' . BOOKING_LEAD_MINUTES . ' minutes');
-    return $earliest->setTime((int)$earliest->format('H'), (int)$earliest->format('i'), 0);
+    return max(5, (int)($serviceDuration ?? 30));
 }
 
 /**
- * Validate the 3-hour lead rule for a date/time.
- * Returns null when the slot is eligible, otherwise a human-readable message.
+ * Earliest bookable appointment moment: the actual current time plus the
+ * configured lead time. Seconds are kept exactly as they are; nothing is
+ * rounded down or truncated.
+ *
+ * An optional $now lets callers and tests supply a fixed clock; when omitted
+ * the real Asia/Manila time is used.
  */
-function bookingLeadTimeError(string $date, string $time): ?string
+function bookingEarliestMoment(?DateTimeImmutable $now = null): DateTimeImmutable
+{
+    $base = $now ?? bookingNow();
+    return $base->modify('+' . BOOKING_LEAD_MINUTES . ' minutes');
+}
+
+/**
+ * Validate the 1-hour lead rule for a date/time.
+ * Returns null when the slot is eligible, otherwise a human-readable message.
+ *
+ * The appointment's full date and time (including seconds) is compared with
+ * the actual current time plus BOOKING_LEAD_MINUTES. A slot exactly 60 minutes
+ * ahead is allowed; 59 minutes 59 seconds ahead is rejected.
+ */
+function bookingLeadTimeError(string $date, string $time, ?DateTimeImmutable $now = null): ?string
 {
     $appointment = DateTimeImmutable::createFromFormat(
         '!Y-m-d H:i:s',
@@ -74,8 +103,8 @@ function bookingLeadTimeError(string $date, string $time): ?string
     if (!$appointment) {
         return 'Invalid appointment date or time.';
     }
-    if ($appointment < bookingEarliestMoment()) {
-        return 'Appointments must be booked at least 3 hours ahead of the current Philippine time.';
+    if ($appointment < bookingEarliestMoment($now)) {
+        return 'Appointments must be booked at least 1 hour ahead of the current Philippine time.';
     }
     return null;
 }
@@ -99,7 +128,7 @@ function validateBookingRequest(array $input): array
     $date = normalizeBookingDate($input['date'] ?? '');
     $time = normalizeBookingTime($input['time'] ?? '');
     $branchId = (int)($input['branch_id'] ?? 0);
-    $dentistId = !empty($input['dentist_id']) ? (int)$input['dentist_id'] : null;
+    $dentistId = !empty($input['dentist_id']) ? (int)$input['dentist_id'] : 0;
     $serviceId = (int)($input['service_id'] ?? 0);
 
     if ($date === null || $time === null) {
@@ -111,12 +140,15 @@ function validateBookingRequest(array $input): array
     if ($serviceId <= 0) {
         return ['ok' => false, 'error' => 'Please choose a service.', 'date' => $date, 'time' => $time, 'service' => null];
     }
+    if ($dentistId <= 0) {
+        return ['ok' => false, 'error' => 'Please choose a dentist.', 'date' => $date, 'time' => $time, 'service' => null];
+    }
 
     $stmt = $db->prepare('SELECT service_id, service_name, duration_minutes, is_active FROM services WHERE service_id = ?');
     $stmt->bind_param('i', $serviceId);
     $stmt->execute();
     $service = $stmt->get_result()->fetch_assoc();
-    if (!$service || empty($service['is_active'])) {
+    if (!$service || !bookingDbTrue($service['is_active'] ?? null)) {
         return ['ok' => false, 'error' => 'That service is not available.', 'date' => $date, 'time' => $time, 'service' => null];
     }
 
@@ -130,20 +162,212 @@ function validateBookingRequest(array $input): array
         return ['ok' => false, 'error' => 'The clinic is closed on the selected date.', 'date' => $date, 'time' => $time, 'service' => $service];
     }
 
-    if ($dentistId !== null) {
-        if (!dentistIsAssignedToBranch($dentistId, $branchId)) {
-            return ['ok' => false, 'error' => 'That dentist is not assigned to the selected branch.', 'date' => $date, 'time' => $time, 'service' => $service];
-        }
-        [$start, $end] = getDoctorWorkingWindow($date, $dentistId, $branchId);
-        if ($start === null || $end === null) {
-            return ['ok' => false, 'error' => 'That dentist is not available on the selected date.', 'date' => $date, 'time' => $time, 'service' => $service];
-        }
-        if ($time < $start || $time >= $end) {
-            return ['ok' => false, 'error' => 'That time is outside the dentist\'s working hours.', 'date' => $date, 'time' => $time, 'service' => $service];
-        }
+    if (!dentistIsAssignedToBranch($dentistId, $branchId)) {
+        return ['ok' => false, 'error' => 'That dentist is not available for the selected branch.', 'date' => $date, 'time' => $time, 'service' => $service];
+    }
+    if (!dentistIsEligibleForService($dentistId, $serviceId)) {
+        return ['ok' => false, 'error' => 'That dentist is not qualified for the selected service.', 'date' => $date, 'time' => $time, 'service' => $service];
+    }
+    [$start, $end] = getDoctorWorkingWindow($date, $dentistId, $branchId);
+    if ($start === null || $end === null) {
+        return ['ok' => false, 'error' => 'That dentist is not available on the selected date.', 'date' => $date, 'time' => $time, 'service' => $service];
+    }
+    if ($time < $start || $time >= $end) {
+        return ['ok' => false, 'error' => 'That time is outside the dentist\'s working hours.', 'date' => $date, 'time' => $time, 'service' => $service];
     }
 
     return ['ok' => true, 'error' => null, 'date' => $date, 'time' => $time, 'service' => $service];
+}
+
+/**
+ * Revalidate every booking rule on an existing PDO connection. Used after the
+ * advisory lock has been acquired, immediately before writing, so a request
+ * that waited on a lock and crossed the 1-hour boundary (or whose dentist,
+ * service or schedule changed) is rejected.
+ *
+ * @param PDO $pdo Connection that owns the open transaction.
+ * @return string|null Error message, or null when everything is valid.
+ */
+function bookingValidateOnPdo(
+    PDO $pdo,
+    string $date,
+    string $time,
+    int $branchId,
+    int $dentistId,
+    int $serviceId,
+    ?DateTimeImmutable $now = null,
+    bool $enforceLeadTime = true,
+    bool $requireActiveService = true
+): ?string {
+    if ($enforceLeadTime) {
+        if ($error = bookingLeadTimeError($date, $time, $now)) {
+            return $error;
+        }
+    }
+
+    $serviceSql = 'SELECT duration_minutes, is_active FROM services WHERE service_id = ?';
+    if ($requireActiveService) {
+        $serviceSql .= ' AND is_active = TRUE';
+    }
+    $service = bookingStatement($pdo, $serviceSql, [$serviceId])->fetch(PDO::FETCH_ASSOC);
+    if (!$service) {
+        return 'That service is not available.';
+    }
+
+    $branch = bookingStatement(
+        $pdo,
+        'SELECT 1 FROM branches WHERE branch_id = ? AND is_active = TRUE',
+        [$branchId]
+    )->fetchColumn();
+    if (!$branch) {
+        return 'That branch is not available.';
+    }
+
+    $hours = bookingStatement(
+        $pdo,
+        'SELECT open_time, close_time FROM clinic_operating_hours WHERE branch_id = ?',
+        [$branchId]
+    )->fetch(PDO::FETCH_ASSOC);
+    $open = '10:00:00';
+    $close = '18:00:00';
+    if ($hours) {
+        $storedOpen = $hours['open_time'] ?? $open;
+        $storedClose = $hours['close_time'] ?? $close;
+        if ($storedOpen < $storedClose) {
+            $open = $storedOpen;
+            $close = $storedClose;
+        }
+    }
+    if ($time < $open || $time >= $close) {
+        return 'That time is outside the clinic\'s operating hours.';
+    }
+
+    $blocked = bookingStatement(
+        $pdo,
+        'SELECT 1 FROM blocked_dates WHERE block_date = ? AND branch_id = ? AND is_active = TRUE LIMIT 1',
+        [$date, $branchId]
+    )->fetchColumn();
+    if ($blocked) {
+        return 'The clinic is closed on the selected date.';
+    }
+
+    $dentist = bookingStatement(
+        $pdo,
+        'SELECT d.dentist_id
+           FROM dentists d
+           JOIN users u ON u.user_id = d.user_id
+          WHERE d.dentist_id = ?
+            AND d.branch_id = ?
+            AND d.is_active = TRUE
+            AND u.is_active = TRUE
+          LIMIT 1',
+        [$dentistId, $branchId]
+    )->fetchColumn();
+    if (!$dentist) {
+        return 'That dentist is not available for the selected branch.';
+    }
+
+    $mastery = bookingStatement(
+        $pdo,
+        'SELECT 1 FROM dentist_service_mastery WHERE dentist_id = ? AND service_id = ? LIMIT 1',
+        [$dentistId, $serviceId]
+    )->fetchColumn();
+    if (!$mastery) {
+        return 'That dentist is not qualified for the selected service.';
+    }
+
+    // Level 2 - monthly schedule for this date/branch.
+    $monthly = bookingStatement(
+        $pdo,
+        'SELECT start_time, end_time
+           FROM doctor_monthly_schedules
+          WHERE doctor_id = ?
+            AND schedule_date = ?
+            AND branch_id = ?
+          LIMIT 1',
+        [$dentistId, $date, $branchId]
+    )->fetch(PDO::FETCH_ASSOC);
+    if ($monthly) {
+        $start = max($open, $monthly['start_time']);
+        $end = min($close, $monthly['end_time']);
+        if ($start >= $end || $time < $start || $time >= $end) {
+            return 'That time is outside the dentist\'s working hours.';
+        }
+        return null;
+    }
+
+    // Weekly template schedule.
+    $dayOfWeek = (int)date('w', strtotime($date));
+    $weekly = bookingStatement(
+        $pdo,
+        'SELECT start_time, end_time
+           FROM dentist_schedules
+          WHERE dentist_id = ?
+            AND day_of_week = ?
+            AND is_available = TRUE
+          LIMIT 1',
+        [$dentistId, $dayOfWeek]
+    )->fetch(PDO::FETCH_ASSOC);
+    if ($weekly) {
+        $start = max($open, $weekly['start_time']);
+        $end = min($close, $weekly['end_time']);
+        if ($start >= $end || $time < $start || $time >= $end) {
+            return 'That time is outside the dentist\'s working hours.';
+        }
+        return null;
+    }
+
+    // Level 1 - system default 10:00-18:00, clamped to clinic hours.
+    $start = max($open, '10:00:00');
+    $end = min($close, '18:00:00');
+    if ($start >= $end || $time < $start || $time >= $end) {
+        return 'That time is outside the dentist\'s working hours.';
+    }
+
+    return null;
+}
+
+/**
+ * Duration-aware overlap check for one dentist, excluding an appointment id
+ * when it is the appointment being rescheduled/reassigned.
+ *
+ * Existing appointment ranges use GREATEST(COALESCE(duration_minutes, 30), 1),
+ * the exact expression of the appointments_no_dentist_overlap constraint.
+ */
+function bookingHasOverlapOnPdo(
+    PDO $pdo,
+    int $dentistId,
+    string $date,
+    string $time,
+    int $candidateDurationMinutes,
+    ?int $excludeAppointmentId = null
+): bool {
+    $sql = "SELECT 1
+              FROM appointments a
+             WHERE a.dentist_id = ?
+               AND a.status IN ('pending', 'confirmed')";
+    $params = [$dentistId];
+    if ($excludeAppointmentId !== null && $excludeAppointmentId > 0) {
+        $sql .= ' AND a.appointment_id <> ?';
+        $params[] = $excludeAppointmentId;
+    }
+    $sql .= " AND tsrange(
+                    a.appointment_date + a.appointment_time,
+                    a.appointment_date + a.appointment_time
+                        + make_interval(mins => GREATEST(COALESCE(a.duration_minutes, 30), 1)),
+                    '[)')
+                && tsrange(
+                    ?::date + ?::time,
+                    ?::date + ?::time + make_interval(mins => GREATEST(?, 1)),
+                    '[)')
+             LIMIT 1";
+    $params[] = $date;
+    $params[] = $time;
+    $params[] = $date;
+    $params[] = $time;
+    $params[] = $candidateDurationMinutes;
+
+    return (bool)bookingStatement($pdo, $sql, $params)->fetchColumn();
 }
 
 /**
@@ -208,6 +432,9 @@ function bookingVerify(PDOStatement $stmt): PDOStatement
  * Only values that really follow the APT###### format take part in the MAX():
  * CAST on a stray or legacy value raises 22P02 inside the transaction, which
  * aborts it and hides the cause behind the next statement's 25P02.
+ *
+ * The caller must hold the dedicated appointment-number advisory lock so two
+ * transactions on different dentist locks cannot compute the same number.
  */
 function nextAppointmentNumber(PDO $pdo): string
 {
@@ -219,6 +446,18 @@ function nextAppointmentNumber(PDO $pdo): string
     )->fetch(PDO::FETCH_ASSOC);
 
     return 'APT' . str_pad((string)(int)($row['next_num'] ?? 1), 6, '0', STR_PAD_LEFT);
+}
+
+/** Appointment-number advisory transaction lock key. */
+function bookingNumberLockKey(): string
+{
+    return 'denthub:appt:number';
+}
+
+/** Dentist/day advisory transaction lock key shared by booking, reschedule and assignment. */
+function bookingDentistLockKey(int $dentistId, string $date): string
+{
+    return 'denthub:appt:dentist:' . $dentistId . ':' . $date;
 }
 
 /**
@@ -238,13 +477,13 @@ function createAppointmentAtomic(array $data): array
     $date = $check['date'];
     $time = $check['time'];
     $branchId = (int)$data['branch_id'];
-    $dentistId = !empty($data['dentist_id']) ? (int)$data['dentist_id'] : null;
+    $dentistId = (int)$data['dentist_id'];
     $serviceId = (int)$data['service_id'];
     $patientId = (int)$data['patient_id'];
     $reason = (string)($data['reason'] ?? '');
     $status = in_array(($data['status'] ?? 'pending'), ['pending', 'confirmed'], true) ? $data['status'] : 'pending';
     $createdBy = !empty($data['created_by_user_id']) ? (int)$data['created_by_user_id'] : null;
-    $duration = max(5, (int)($check['service']['duration_minutes'] ?? 30));
+    $duration = bookingDurationForService($check['service']['duration_minutes'] ?? null);
 
     // Run the transaction on its own connection with client-side (emulated)
     // prepares. pdo_pgsql releases every server-side prepared statement by
@@ -277,49 +516,39 @@ function createAppointmentAtomic(array $data): array
             bookingStatement($pdo, 'SELECT 1')->fetchColumn();
 
             $stage = 'advisory_lock';
-            // Serialize requests for the same dentist/day. A null dentist locks on
-            // the branch/day so "any dentist" bookings cannot collide either.
-            $lockKey = $dentistId !== null
-                ? 'denthub:appt:dentist:' . $dentistId . ':' . $date
-                : 'denthub:appt:branch:' . $branchId . ':' . $date;
-            bookingStatement($pdo, 'SELECT pg_advisory_xact_lock(hashtext(?))', [$lockKey]);
+            // Same lock key as rescheduling and dentist assignment: one
+            // assigned dentist, one appointment date, one serialized slot.
+            bookingStatement(
+                $pdo,
+                'SELECT pg_advisory_xact_lock(hashtext(?))',
+                [bookingDentistLockKey($dentistId, $date)]
+            );
+
+            // Revalidate after the lock is held. This catches a request that
+            // waited on the lock and crossed the 1-hour boundary, and any
+            // dentist/service/schedule change since the first check.
+            $stage = 'revalidate';
+            $recheck = bookingValidateOnPdo($pdo, $date, $time, $branchId, $dentistId, $serviceId);
+            if ($recheck !== null) {
+                $pdo->rollBack();
+                return ['ok' => false, 'appointment_id' => 0, 'error' => $recheck, 'appointment_number' => null, 'duplicate' => false];
+            }
 
             $stage = 'overlap_check';
-            if ($dentistId !== null) {
-                // GREATEST(..., 1) mirrors the exclusion constraint exactly: a
-                // zero/negative stored duration would otherwise build an empty
-                // tsrange and raise 22000 inside the transaction.
-                $overlap = bookingStatement(
-                    $pdo,
-                    "SELECT 1 FROM appointments
-                     WHERE dentist_id = ?
-                       AND status IN ('pending','confirmed')
-                       AND tsrange(appointment_date + appointment_time,
-                                   appointment_date + appointment_time + make_interval(mins => GREATEST(COALESCE(duration_minutes, 30), 1)),
-                                   '[)')
-                           && tsrange(?::date + ?::time,
-                                      ?::date + ?::time + make_interval(mins => ?),
-                                      '[)')
-                     LIMIT 1",
-                    [$dentistId, $date, $time, $date, $time, $duration]
-                );
-            } else {
-                $overlap = bookingStatement(
-                    $pdo,
-                    "SELECT 1 FROM appointments
-                     WHERE branch_id = ?
-                       AND appointment_date = ?
-                       AND appointment_time = ?
-                       AND dentist_id IS NULL
-                       AND status IN ('pending','confirmed')
-                     LIMIT 1",
-                    [$branchId, $date, $time]
-                );
-            }
-            if ($overlap->fetchColumn()) {
+            if (bookingHasOverlapOnPdo($pdo, $dentistId, $date, $time, $duration)) {
                 $pdo->rollBack();
-                return ['ok' => false, 'appointment_id' => 0, 'error' => 'That time slot was just booked. Please choose another time.', 'appointment_number' => null, 'duplicate' => true];
+                return ['ok' => false, 'appointment_id' => 0, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.', 'appointment_number' => null, 'duplicate' => true];
             }
+
+            // Serialize appointment-number allocation across every dentist and
+            // date. The lock is released at commit, so the next transaction
+            // sees this committed number.
+            $stage = 'number_lock';
+            bookingStatement(
+                $pdo,
+                'SELECT pg_advisory_xact_lock(hashtext(?))',
+                [bookingNumberLockKey()]
+            );
 
             $stage = 'appointment_number';
             $number = nextAppointmentNumber($pdo);
@@ -378,20 +607,20 @@ function createAppointmentAtomic(array $data): array
 
             if ($isSlotConflict) {
                 error_log(sprintf('createAppointmentAtomic conflict: sqlstate=%s detail=%s', $state, $detail));
-                return ['ok' => false, 'appointment_id' => 0, 'error' => 'That time slot was just booked. Please choose another time.', 'appointment_number' => null, 'duplicate' => true];
+                return ['ok' => false, 'appointment_id' => 0, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.', 'appointment_number' => null, 'duplicate' => true];
             }
 
             // Everything else is a real failure: keep the full detail (SQLSTATE,
             // driver message and the booking context) in the server log, and give
             // the patient a safe message that matches what they can do about it.
             error_log(sprintf(
-                'createAppointmentAtomic failed: attempt=%d stage=%s sqlstate=%s detail=%s patient=%d dentist=%s service=%d branch=%d date=%s time=%s duration=%d message=%s',
+                'createAppointmentAtomic failed: attempt=%d stage=%s sqlstate=%s detail=%s patient=%d dentist=%d service=%d branch=%d date=%s time=%s duration=%d message=%s',
                 $attempt,
                 $stage,
                 $state !== '' ? $state : 'n/a',
                 $detail,
                 $patientId,
-                $dentistId === null ? 'none' : (string)$dentistId,
+                $dentistId,
                 $serviceId,
                 $branchId,
                 (string)$date,
@@ -419,7 +648,7 @@ function createAppointmentAtomic(array $data): array
                 // Foreign key: a selected patient, dentist, service or branch is gone.
                 $patientMessage = 'Some of the selected details are no longer available. Please choose the branch, service and dentist again.';
             } elseif ($state === '23514') {
-                $patientMessage = 'That appointment could not be accepted. Please choose another date or time.';
+                $patientMessage = 'That appointment needs an assigned dentist. Please choose a dentist and try again.';
             } elseif (in_array($state, ['25P02', '42501', '42P01', '42703', '08000', '08001', '08003', '08006', '08007', '57P01', '57P02', '57P03'], true)) {
                 // Aborted transaction, privileged/missing object, or a dropped
                 // connection: nothing the patient can fix by editing the form.
@@ -431,4 +660,153 @@ function createAppointmentAtomic(array $data): array
     }
 
     return ['ok' => false, 'appointment_id' => 0, 'error' => 'The online booking service is temporarily unavailable. Please try again shortly or call the clinic.', 'appointment_number' => null, 'duplicate' => false];
+}
+
+/**
+ * Assign a specific dentist to an existing future pending/confirmed appointment
+ * that has no dentist. Only the dentist_id is changed; appointment id, number,
+ * patient, service, date/time and every other field are preserved.
+ *
+ * Uses the same dedicated PDO connection, transaction, advisory lock, rule
+ * revalidation and overlap check as booking and rescheduling.
+ *
+ * @return array{ok:bool,error:?string}
+ */
+function assignDentistToAppointment(int $appointmentId, int $dentistId, ?int $actorUserId = null): array
+{
+    if ($appointmentId <= 0) {
+        return ['ok' => false, 'error' => 'Invalid appointment.'];
+    }
+    if ($dentistId <= 0) {
+        return ['ok' => false, 'error' => 'Please choose a dentist.'];
+    }
+
+    $pdo = Database::createPDO(true);
+    try {
+        $pdo->beginTransaction();
+        bookingStatement($pdo, 'SELECT 1')->fetchColumn();
+
+        $apt = bookingStatement(
+            $pdo,
+            'SELECT appointment_id, appointment_number, patient_id, dentist_id, service_id, branch_id,
+                    appointment_date, appointment_time, status, duration_minutes
+               FROM appointments
+              WHERE appointment_id = ?
+              FOR UPDATE',
+            [$appointmentId]
+        )->fetch(PDO::FETCH_ASSOC);
+
+        if (!$apt) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'Appointment not found.'];
+        }
+        if (!in_array($apt['status'], ['pending', 'confirmed'], true)) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'Only pending or confirmed appointments can be assigned a dentist.'];
+        }
+        if (!empty($apt['dentist_id'])) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'This appointment already has an assigned dentist.'];
+        }
+
+        $date = (string)$apt['appointment_date'];
+        $time = normalizeBookingTime((string)$apt['appointment_time']);
+        if ($time === null) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'The appointment time is invalid.'];
+        }
+
+        $now = bookingNow();
+        $scheduled = DateTimeImmutable::createFromFormat(
+            '!Y-m-d H:i:s',
+            $date . ' ' . $time,
+            $now->getTimezone()
+        );
+        if (!$scheduled || $scheduled <= $now) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'Only future appointments can be assigned a dentist.'];
+        }
+
+        bookingStatement(
+            $pdo,
+            'SELECT pg_advisory_xact_lock(hashtext(?))',
+            [bookingDentistLockKey($dentistId, $date)]
+        );
+
+        $branchId = (int)$apt['branch_id'];
+        $serviceId = (int)$apt['service_id'];
+        $ruleError = bookingValidateOnPdo(
+            $pdo,
+            $date,
+            $time,
+            $branchId,
+            $dentistId,
+            $serviceId,
+            $now,
+            false,
+            false
+        );
+        if ($ruleError !== null) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => $ruleError];
+        }
+
+        $duration = $apt['duration_minutes'] !== null
+            ? max(1, (int)$apt['duration_minutes'])
+            : 30;
+        if (bookingHasOverlapOnPdo($pdo, $dentistId, $date, $time, $duration, $appointmentId)) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.'];
+        }
+
+        $updated = bookingStatement(
+            $pdo,
+            "UPDATE appointments
+                SET dentist_id = ?, updated_at = NOW()
+              WHERE appointment_id = ?
+                AND dentist_id IS NULL
+                AND status IN ('pending', 'confirmed')",
+            [$dentistId, $appointmentId]
+        );
+        if ($updated->rowCount() !== 1) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'This appointment changed. Please refresh the page and try again.'];
+        }
+
+        $pdo->commit();
+
+        if (function_exists('logActivity')) {
+            logActivity(
+                'appointment_dentist_assigned',
+                "Appointment {$apt['appointment_number']} assigned to dentist #{$dentistId}",
+                $actorUserId,
+                null
+            );
+        }
+        if (function_exists('appointmentHistoryLog')) {
+            appointmentHistoryLog(
+                $appointmentId,
+                'dentist_assigned',
+                'Dentist #' . $dentistId . ' assigned to the appointment.',
+                'staff'
+            );
+        }
+
+        return ['ok' => true, 'error' => null];
+    } catch (Throwable $e) {
+        $state = $e instanceof PDOException ? (string)($e->errorInfo[0] ?? $e->getCode()) : '';
+        $detail = $e instanceof PDOException ? (string)($e->errorInfo[2] ?? $e->getMessage()) : $e->getMessage();
+        if ($pdo->inTransaction()) {
+            try {
+                $pdo->rollBack();
+            } catch (Throwable $rollbackError) {
+                error_log('assignDentistToAppointment rollback failed: ' . $rollbackError->getMessage());
+            }
+        }
+        error_log(sprintf('assignDentistToAppointment failed: sqlstate=%s detail=%s message=%s', $state, $detail, $e->getMessage()));
+        if ($state === '23P01' || ($state === '23505' && stripos($detail, 'appointment_number') === false)) {
+            return ['ok' => false, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.'];
+        }
+        return ['ok' => false, 'error' => 'The dentist could not be assigned. Please try again.'];
+    }
 }

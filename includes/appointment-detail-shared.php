@@ -7,6 +7,8 @@
  * Each role keeps its own page-level authorization, queries and POST handlers.
  */
 
+require_once __DIR__ . '/booking-rules.php';
+
 if (!function_exists('dhAppointmentInfoCard')) {
     /**
      * Receptionist-style Appointment Information card with status and reschedule controls.
@@ -14,7 +16,7 @@ if (!function_exists('dhAppointmentInfoCard')) {
     function dhAppointmentInfoCard(array $appointment, int $appointmentId): void
     {
         $isLocked = in_array($appointment['status'], ['completed', 'cancelled', 'no_show'], true);
-        $statusOptions = getAvailableStatusOptions($appointment['status'], $appointment['appointment_date']);
+        $statusOptions = getAvailableStatusOptions($appointment['status'], $appointment['appointment_date'], $appointment['appointment_time'] ?? null);
         $patientName = trim(($appointment['first_name'] ?? '') . ' ' . ($appointment['last_name'] ?? ''));
         $patientNameJs = htmlspecialchars($patientName, ENT_QUOTES, 'UTF-8');
         $refJs = htmlspecialchars((string)($appointment['appointment_number'] ?? ''), ENT_QUOTES, 'UTF-8');
@@ -89,12 +91,20 @@ if (!function_exists('dhAppointmentInfoCard')) {
                 <?php if (in_array($appointment['status'], ['pending', 'confirmed'], true)): ?>
                     <hr>
                     <h6>Reschedule</h6>
+                    <?php if (empty($appointment['dentist_id'])): ?>
+                        <div class="alert alert-warning mb-0">
+                            This appointment has no assigned dentist. An admin must assign a dentist before it can be rescheduled.
+                        </div>
+                    <?php else: ?>
                     <form method="POST" action="" class="row g-2 align-items-end" id="rescheduleForm">
                         <input type="hidden" name="reschedule" value="1">
+                        <input type="hidden" name="original_date" value="<?php echo htmlspecialchars((string)$appointment['appointment_date']); ?>">
+                        <input type="hidden" name="original_time" value="<?php echo htmlspecialchars((string)$appointment['appointment_time']); ?>">
+                        <input type="hidden" name="original_status" value="<?php echo htmlspecialchars((string)$appointment['status']); ?>">
                         <?php echo csrfField(); ?>
                         <div class="col-6 col-md-4">
                             <label class="form-label small mb-0" for="reschedule_date">New date</label>
-                            <input type="date" class="form-control form-control-sm" name="reschedule_date" id="reschedule_date" required min="<?php echo date('Y-m-d'); ?>">
+                            <input type="date" class="form-control form-control-sm" name="reschedule_date" id="reschedule_date" required min="<?php echo bookingNow()->format('Y-m-d'); ?>">
                         </div>
                         <div class="col-6 col-md-4">
                             <label class="form-label small mb-0" for="reschedule_time">New time</label>
@@ -106,6 +116,7 @@ if (!function_exists('dhAppointmentInfoCard')) {
                             <button type="submit" class="btn btn-warning btn-sm">Reschedule</button>
                         </div>
                     </form>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         </div>
@@ -171,6 +182,7 @@ if (!function_exists('dhAppointmentInfoCard')) {
     {
         $dentistIdJs = !empty($appointment['dentist_id']) ? (string)(int)$appointment['dentist_id'] : 'null';
         $branchIdJs = (string)(int)($appointment['branch_id'] ?? 0);
+        $serviceIdJs = (string)(int)($appointment['service_id'] ?? 0);
         ?>
         <script>
         (function () {
@@ -211,6 +223,7 @@ if (!function_exists('dhAppointmentInfoCard')) {
             var appointmentId = <?php echo (int)$appointmentId; ?>;
             var dentistId = <?php echo $dentistIdJs; ?>;
             var branchId = <?php echo $branchIdJs; ?>;
+            var serviceId = <?php echo $serviceIdJs; ?>;
 
             dateInput.addEventListener('change', function () {
                 var date = this.value;
@@ -223,10 +236,15 @@ if (!function_exists('dhAppointmentInfoCard')) {
                     timeSelect.innerHTML = '<option value="">Select time…</option>';
                     return;
                 }
+                if (!dentistId) {
+                    timeSelect.innerHTML = '<option value="">No dentist assigned</option>';
+                    return;
+                }
                 var url = '../api/get-available-slots.php?date=' + encodeURIComponent(date)
                     + '&branch_id=' + branchId
+                    + '&dentist_id=' + dentistId
                     + '&exclude_appointment_id=' + appointmentId;
-                if (dentistId) { url += '&dentist_id=' + dentistId; }
+                if (serviceId) { url += '&service_id=' + serviceId; }
                 fetch(url)
                     .then(function (r) { return r.json(); })
                     .then(function (data) {

@@ -430,8 +430,36 @@ function dentistIsAssignedToBranch($dentist_id, $branch_id) {
         return $cache[$key];
     }
     $db = getDB();
-    $stmt = $db->prepare("SELECT 1 FROM dentists WHERE dentist_id = ? AND branch_id = ? AND is_active = TRUE LIMIT 1");
+    $stmt = $db->prepare("SELECT 1 FROM dentists d JOIN users u ON u.user_id = d.user_id WHERE d.dentist_id = ? AND d.branch_id = ? AND d.is_active = TRUE AND u.is_active = TRUE LIMIT 1");
     $stmt->bind_param("ii", $dentist_id, $branch_id);
+    $stmt->execute();
+    $cache[$key] = $stmt->get_result()->num_rows > 0;
+    return $cache[$key];
+}
+
+/** True when the dentist is qualified (service mastery) for the service. */
+function dentistIsEligibleForService($dentist_id, $service_id) {
+    static $cache = [];
+    $dentist_id = (int)$dentist_id;
+    $service_id = (int)$service_id;
+    if ($dentist_id <= 0 || $service_id <= 0) {
+        return false;
+    }
+    $key = $dentist_id . '|' . $service_id;
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    $db = getDB();
+    $stmt = $db->prepare("
+        SELECT 1
+        FROM dentist_service_mastery dsm
+        JOIN services s ON s.service_id = dsm.service_id
+        WHERE dsm.dentist_id = ?
+          AND dsm.service_id = ?
+          AND s.is_active = TRUE
+        LIMIT 1
+    ");
+    $stmt->bind_param("ii", $dentist_id, $service_id);
     $stmt->execute();
     $cache[$key] = $stmt->get_result()->num_rows > 0;
     return $cache[$key];
@@ -537,7 +565,15 @@ function getDoctorWorkingWindow($date, $dentist_id, $branch_id) {
 // $exclude_appointment_id: when rescheduling, exclude this appointment so its current slot shows as available.
 function getAvailableTimeSlots($date, $dentist_id = null, $service_id = null, $branch_id = 1, $exclude_appointment_id = null) {
     $db = getDB();
+    require_once __DIR__ . '/booking-rules.php';
 
+    $date = normalizeBookingDate((string)$date);
+    if ($date === null) {
+        return [];
+    }
+    if ($date < bookingNow()->format('Y-m-d')) {
+        return [];
+    }
     if (isDateBlocked($date, $branch_id)) {
         return [];
     }
@@ -551,10 +587,26 @@ function getAvailableTimeSlots($date, $dentist_id = null, $service_id = null, $b
             return [];
         }
     } else {
-        // No specific dentist: just use clinic operating hours as coarse filter.
+        // Fallback branch window when no dentist is supplied.
         [$windowStart, $windowEnd] = getClinicOperatingHours($branch_id);
     }
 
+    // Candidate duration: the same duration createAppointmentAtomic() stores.
+    // Without a service, use the system fallback of 30 minutes.
+    $candidateDuration = bookingDurationForService(30);
+    if ($service_id !== null && (int)$service_id > 0) {
+        $svcStmt = $db->prepare('SELECT duration_minutes FROM services WHERE service_id = ?');
+        $svcId = (int)$service_id;
+        $svcStmt->bind_param('i', $svcId);
+        $svcStmt->execute();
+        $svc = $svcStmt->get_result()->fetch_assoc();
+        if ($svc) {
+            $candidateDuration = bookingDurationForService($svc['duration_minutes'] ?? null);
+        }
+    }
+
+    // Duration-aware conflict check: overlapping existing ranges block the slot,
+    // while a slot starting exactly at an appointment end stays available.
     $sql = "
         SELECT ts.slot_id, ts.slot_time
         FROM time_slots ts
@@ -564,31 +616,46 @@ function getAvailableTimeSlots($date, $dentist_id = null, $service_id = null, $b
           AND NOT EXISTS (
               SELECT 1
               FROM appointments a
-              WHERE a.appointment_date = ?
-                AND a.appointment_time = ts.slot_time
-                AND a.branch_id = ?
-                AND a.status IN ('pending', 'confirmed')
+              WHERE a.status IN ('pending', 'confirmed')
     ";
 
-    $params = [$windowStart, $windowEnd, $date, $branch_id];
-    $types  = "sssi";
+    $params = [$windowStart, $windowEnd];
+    $types  = "ss";
 
     if ($dentist_id !== null) {
         $sql .= " AND a.dentist_id = ?";
-        $params[] = $dentist_id;
+        $params[] = (int)$dentist_id;
+        $types   .= "i";
+    } else {
+        $sql .= " AND a.branch_id = ?";
+        $params[] = (int)$branch_id;
         $types   .= "i";
     }
 
-    if ($exclude_appointment_id !== null) {
-        $sql .= " AND a.appointment_id != ?";
-        $params[] = $exclude_appointment_id;
+    if ($exclude_appointment_id !== null && (int)$exclude_appointment_id > 0) {
+        $sql .= " AND a.appointment_id <> ?";
+        $params[] = (int)$exclude_appointment_id;
         $types   .= "i";
     }
 
     $sql .= "
+                AND tsrange(
+                        a.appointment_date + a.appointment_time,
+                        a.appointment_date + a.appointment_time
+                            + make_interval(mins => GREATEST(COALESCE(a.duration_minutes, 30), 1)),
+                        '[)')
+                    && tsrange(
+                        ?::date + ts.slot_time,
+                        ?::date + ts.slot_time + make_interval(mins => GREATEST(?, 1)),
+                        '[)')
           )
         ORDER BY ts.slot_time
     ";
+
+    $params[] = $date;
+    $params[] = $date;
+    $params[] = $candidateDuration;
+    $types   .= "ssi";
 
     $stmt = $db->prepare($sql);
     $stmt->bind_param($types, ...$params);
@@ -597,6 +664,11 @@ function getAvailableTimeSlots($date, $dentist_id = null, $service_id = null, $b
 
     $availableSlots = [];
     while ($row = $result->fetch_assoc()) {
+        // Exact 1-hour rule for today, with full seconds in Asia/Manila.
+        $normalized = normalizeBookingTime($row['slot_time']);
+        if ($normalized === null || bookingLeadTimeError($date, $normalized) !== null) {
+            continue;
+        }
         $availableSlots[] = $row;
     }
 
@@ -735,11 +807,16 @@ function getAvailableSlotCountsForDates(array $dates, $branch_id, $dentist_id = 
     // One query for all requested dates; blocked dates resolve to 0 below.
     primeBlockedDateCache($normalized, $branch_id);
 
+    require_once __DIR__ . '/booking-rules.php';
+    $now = bookingNow();
+    $today = $now->format('Y-m-d');
+    $cutoffTime = bookingEarliestMoment($now)->format('H:i:s');
+
     $counts = [];
     $openDates = [];
     foreach ($normalized as $date) {
         $counts[$date] = 0;
-        if (!isDateBlocked($date, $branch_id)) {
+        if ($date >= $today && !isDateBlocked($date, $branch_id)) {
             $openDates[] = $date;
         }
     }
@@ -804,14 +881,22 @@ function getAvailableSlotCountsForDates(array $dates, $branch_id, $dentist_id = 
               ON ts.slot_time >= w.start_time
              AND ts.slot_time <  w.end_time
             WHERE ts.is_active = TRUE
+              AND w.appointment_date >= ?::date
+              AND (w.appointment_date <> ?::date OR ts.slot_time >= ?::time)
               AND NOT EXISTS (
                     SELECT 1
                     FROM appointments a
-                    WHERE a.appointment_date = w.appointment_date
-                      AND a.appointment_time = ts.slot_time
-                      AND a.branch_id = ?
-                      AND a.status IN ('pending', 'confirmed')
+                    WHERE a.status IN ('pending', 'confirmed')
                       AND a.dentist_id = w.dentist_id
+                      AND tsrange(
+                            a.appointment_date + a.appointment_time,
+                            a.appointment_date + a.appointment_time
+                                + make_interval(mins => GREATEST(COALESCE(a.duration_minutes, 30), 1)),
+                            '[)')
+                          && tsrange(
+                            w.appointment_date + ts.slot_time,
+                            w.appointment_date + ts.slot_time + make_interval(mins => 30),
+                            '[)')
               )
             GROUP BY w.appointment_date
         )
@@ -823,8 +908,10 @@ function getAvailableSlotCountsForDates(array $dates, $branch_id, $dentist_id = 
     $params[] = $open_time;   // GREATEST(open_time, '10:00')
     $params[] = $close_time;  // LEAST(close_time, '18:00')
     $params[] = $branch_id;   // monthly schedule branch
-    $params[] = $branch_id;   // appointment branch
-    $types   .= "ssii";
+    $params[] = $today;       // only today and future dates count
+    $params[] = $today;       // today uses the exact 1-hour cutoff
+    $params[] = $cutoffTime;  // earliest slot time for today (with seconds)
+    $types   .= "ssisss";
 
     $db = getDB();
     $stmt = $db->prepare($sql);
@@ -905,6 +992,7 @@ function getStatusBadge($status) {
  */
 function updateAppointmentStatus($appointment_id, $new_status, $notes = null, $changed_by_user_id = null) {
     $db = getDB();
+    require_once __DIR__ . '/notifications.php';
 
     // Fetch current appointment with full details for email (patient_email from patients or patient_accounts)
     $stmt = $db->prepare("
@@ -929,24 +1017,8 @@ function updateAppointmentStatus($appointment_id, $new_status, $notes = null, $c
     }
 
     $current = $apt['status'];
-    $allowed = [];
-
-    switch ($current) {
-        case 'pending':
-            $allowed = ['pending', 'confirmed', 'cancelled'];
-            break;
-        case 'confirmed':
-            $allowed = ['confirmed', 'completed', 'cancelled', 'no_show'];
-            break;
-        case 'completed':
-        case 'cancelled':
-        case 'no_show':
-            // Locked – cannot change
-            $allowed = [$current];
-            break;
-        default:
-            $allowed = ['pending', 'confirmed', 'completed', 'cancelled', 'no_show'];
-    }
+    // Use the same time-aware option list as the UI so frontend and backend agree.
+    $allowed = array_keys(getAvailableStatusOptions($current, $apt['appointment_date'] ?? null, $apt['appointment_time'] ?? null));
 
     if (!in_array($new_status, $allowed, true)) {
         // Invalid transition
@@ -958,21 +1030,23 @@ function updateAppointmentStatus($appointment_id, $new_status, $notes = null, $c
         return $current === $new_status;
     }
 
+    // Guard the transition on the current status so a retry, a double click or a
+    // concurrent cron run cannot apply the change (and its notifications) twice.
     $notesSql = $notes !== null ? ", notes = ?" : "";
-    $params = [$new_status, $appointment_id];
-    $types  = "si";
+    $params = [$new_status, $appointment_id, $current];
+    $types  = "sis";
 
     if ($notes !== null) {
-        $params = [$new_status, $notes, $appointment_id];
-        $types  = "ssi";
+        $params = [$new_status, $notes, $appointment_id, $current];
+        $types  = "ssis";
     }
 
-    $sql = "UPDATE appointments SET status = ?{$notesSql}, updated_at = NOW() WHERE appointment_id = ?";
+    $sql = "UPDATE appointments SET status = ?{$notesSql}, updated_at = NOW() WHERE appointment_id = ? AND status = ?";
     $updateStmt = $db->prepare($sql);
     $updateStmt->bind_param($types, ...$params);
     $ok = $updateStmt->execute();
 
-    if (!$ok) {
+    if (!$ok || (int)($updateStmt->affected_rows ?? 0) < 1) {
         return false;
     }
 
@@ -1020,6 +1094,25 @@ function updateAppointmentStatus($appointment_id, $new_status, $notes = null, $c
         }
     }
 
+    // Notify patient when appointment is marked no-show (manual or automatic).
+    if ($new_status === 'no_show' && $current !== 'no_show' && !empty($apt['patient_email'])) {
+        require_once __DIR__ . '/mailer.php';
+        $mailer = getMailer();
+        $patient_name = trim($apt['first_name'] . ' ' . $apt['last_name']);
+        $appointment_data = [
+            'appointment_number' => $apt['appointment_number'],
+            'service' => $apt['service_name'],
+            'date' => formatDate($apt['appointment_date']),
+            'time' => formatTime($apt['appointment_time']),
+            'dentist' => $apt['dentist_name'] ?? 'TBD'
+        ];
+        try {
+            $mailer->sendAppointmentNoShow($apt['patient_email'], $patient_name, $appointment_data);
+        } catch (Exception $e) {
+            error_log("Failed to send appointment no-show email: " . $e->getMessage());
+        }
+    }
+
     // Handle no-show tracking when transitioning to no_show
     if ($new_status === 'no_show' && $apt['patient_id']) {
         $patient_id = (int)$apt['patient_id'];
@@ -1047,7 +1140,9 @@ function updateAppointmentStatus($appointment_id, $new_status, $notes = null, $c
             'Status changed from ' . $current . ' to ' . $new_status . ($notes ? ' — ' . $notes : ''),
             $historyVisibility
         );
-        notifyAppointmentEvent((int)$appointment_id, $event, ['event_key' => $event . '-' . $new_status . '-' . time()]);
+        // No-show notifications use a stable key so a retry cannot duplicate them.
+        $eventKey = $new_status === 'no_show' ? 'no_show' : ($event . '-' . $new_status . '-' . time());
+        notifyAppointmentEvent((int)$appointment_id, $event, ['event_key' => $eventKey]);
     }
 
     return true;
@@ -1057,99 +1152,177 @@ function updateAppointmentStatus($appointment_id, $new_status, $notes = null, $c
  * Reschedule an appointment (change date and/or time).
  * Only for pending/confirmed appointments. Sends reschedule confirmation email.
  */
-function rescheduleAppointment($appointment_id, $new_date, $new_time, $rescheduled_by_user_id = null) {
-    $db = getDB();
-
-    $stmt = $db->prepare("
-        SELECT a.*, p.first_name, p.last_name, p.email as patient_email,
-               s.service_name, u.full_name as dentist_name, a.branch_id
-        FROM appointments a
-        JOIN patients p ON a.patient_id = p.patient_id
-        JOIN services s ON a.service_id = s.service_id
-        LEFT JOIN dentists d ON a.dentist_id = d.dentist_id
-        LEFT JOIN users u ON d.user_id = u.user_id
-        WHERE a.appointment_id = ?
-    ");
-    $stmt->bind_param("i", $appointment_id);
-    $stmt->execute();
-    $apt = $stmt->get_result()->fetch_assoc();
-
-    if (!$apt || !in_array($apt['status'], ['pending', 'confirmed'], true)) {
-        return false;
-    }
-
+function rescheduleAppointmentAttempt($appointment_id, $new_date, $new_time, $rescheduled_by_user_id = null, array $options = []): array
+{
     require_once __DIR__ . '/booking-rules.php';
 
-    // Normalize and validate with exactly the same rules as a new booking.
+    $appointment_id = (int)$appointment_id;
+    if ($appointment_id <= 0) {
+        return ['ok' => false, 'error' => 'Invalid appointment.'];
+    }
+
     $new_date = normalizeBookingDate($new_date);
     $new_time_str = normalizeBookingTime($new_time);
     if ($new_date === null || $new_time_str === null) {
-        return false;
-    }
-    if (bookingLeadTimeError($new_date, $new_time_str) !== null) {
-        return false;
+        return ['ok' => false, 'error' => 'Please choose a valid appointment date and time.'];
     }
 
-    // Validate new slot is available inside the dentist's working window
-    $slots = getAvailableTimeSlots($new_date, $apt['dentist_id'], null, $apt['branch_id'], $appointment_id);
-    $valid_times = array_map(function ($s) {
-        $t = $s['slot_time'];
-        return strlen($t) <= 5 ? $t . ':00' : substr($t, 0, 8);
-    }, $slots);
-    if (!in_array($new_time_str, $valid_times, true)) {
-        return false;
+    // Patient rescheduling follows the same six-month booking window as booking.
+    if (!empty($options['enforce_patient_window'])) {
+        $maxDate = bookingNow()->modify('+6 months')->format('Y-m-d');
+        if ($new_date > $maxDate) {
+            return ['ok' => false, 'error' => 'Selected date is outside the allowed booking window.'];
+        }
     }
 
-    // Atomic move: lock the row, re-check overlap for the dentist, then update.
-    $pdo = $db->getPDO();
-    $duration = max(5, (int)($apt['duration_minutes'] ?? 30));
+    $locked = null;
+    $info = [];
+    $pdo = Database::createPDO(true);
+
     try {
         $pdo->beginTransaction();
-        $lock = $pdo->prepare('SELECT status FROM appointments WHERE appointment_id = ? FOR UPDATE');
-        $lock->execute([$appointment_id]);
-        $lockedStatus = $lock->fetchColumn();
-        if (!in_array($lockedStatus, ['pending', 'confirmed'], true)) {
+        bookingStatement($pdo, 'SELECT 1')->fetchColumn();
+
+        // Lock the appointment row first so two reschedules of the same record
+        // are serialized and a stale form is rejected instead of overwriting.
+        $locked = bookingStatement(
+            $pdo,
+            'SELECT appointment_id, appointment_number, patient_id, dentist_id, service_id, branch_id,
+                    appointment_date, appointment_time, status, duration_minutes
+               FROM appointments
+              WHERE appointment_id = ?
+              FOR UPDATE',
+            [$appointment_id]
+        )->fetch(PDO::FETCH_ASSOC);
+
+        if (!$locked) {
             $pdo->rollBack();
-            return false;
+            return ['ok' => false, 'error' => 'Appointment not found.'];
         }
-        if (!empty($apt['dentist_id'])) {
-            $overlap = $pdo->prepare(
-                "SELECT 1 FROM appointments
-                 WHERE appointment_id <> ?
-                   AND dentist_id = ?
-                   AND status IN ('pending','confirmed')
-                   AND tsrange(appointment_date + appointment_time,
-                               appointment_date + appointment_time + make_interval(mins => COALESCE(duration_minutes, 30)),
-                               '[)')
-                       && tsrange(?::date + ?::time,
-                                  ?::date + ?::time + make_interval(mins => ?),
-                                  '[)')
-                 LIMIT 1"
-            );
-            $overlap->execute([$appointment_id, (int)$apt['dentist_id'], $new_date, $new_time_str, $new_date, $new_time_str, $duration]);
-            if ($overlap->fetchColumn()) {
+        if (!in_array($locked['status'], ['pending', 'confirmed'], true)) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'Only pending or confirmed appointments can be rescheduled.'];
+        }
+        if (empty($locked['dentist_id'])) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'This appointment has no assigned dentist. An admin must assign a dentist before it can be rescheduled.'];
+        }
+
+        // Stale-form guard: compare the locked row with the state the submitted
+        // form was rendered from.
+        $expectedDate = array_key_exists('expected_date', $options) ? normalizeBookingDate((string)$options['expected_date']) : null;
+        $expectedTime = array_key_exists('expected_time', $options) ? normalizeBookingTime((string)$options['expected_time']) : null;
+        $expectedStatus = array_key_exists('expected_status', $options) ? (string)$options['expected_status'] : null;
+        if ($expectedDate !== null || $expectedTime !== null || $expectedStatus !== null) {
+            $lockedDate = normalizeBookingDate((string)$locked['appointment_date']);
+            $lockedTime = normalizeBookingTime((string)$locked['appointment_time']);
+            if ($lockedDate !== $expectedDate
+                || $lockedTime !== $expectedTime
+                || ($expectedStatus !== null && $locked['status'] !== $expectedStatus)) {
                 $pdo->rollBack();
-                return false;
+                return ['ok' => false, 'error' => 'This appointment was changed by another request. Please refresh the page and try again.'];
             }
         }
-        $stmt = $pdo->prepare("UPDATE appointments SET appointment_date = ?, appointment_time = ?, status = 'pending', updated_at = NOW() WHERE appointment_id = ?");
-        $stmt->execute([$new_date, $new_time_str, $appointment_id]);
+
+        $dentistId = (int)$locked['dentist_id'];
+        $branchId = (int)$locked['branch_id'];
+        $serviceId = (int)$locked['service_id'];
+
+        // Same advisory lock key as new booking and dentist assignment.
+        bookingStatement(
+            $pdo,
+            'SELECT pg_advisory_xact_lock(hashtext(?))',
+            [bookingDentistLockKey($dentistId, $new_date)]
+        );
+
+        // Revalidate every rule on this same PDO connection after the lock,
+        // using the current time: a request that waited and crossed the 1-hour
+        // boundary is rejected here.
+        $ruleError = bookingValidateOnPdo($pdo, $new_date, $new_time_str, $branchId, $dentistId, $serviceId);
+        if ($ruleError !== null) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => $ruleError];
+        }
+
+        if (!empty($options['enforce_patient_window'])) {
+            $maxDate = bookingNow()->modify('+6 months')->format('Y-m-d');
+            if ($new_date > $maxDate) {
+                $pdo->rollBack();
+                return ['ok' => false, 'error' => 'Selected date is outside the allowed booking window.'];
+            }
+        }
+
+        // Exclude the appointment being rescheduled from its own conflict check.
+        $duration = $locked['duration_minutes'] !== null
+            ? max(1, (int)$locked['duration_minutes'])
+            : 30;
+        if (bookingHasOverlapOnPdo($pdo, $dentistId, $new_date, $new_time_str, $duration, $appointment_id)) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.'];
+        }
+
+        $info = bookingStatement(
+            $pdo,
+            "SELECT p.first_name, p.last_name, COALESCE(p.email, pa.email) AS patient_email,
+                    s.service_name, u.full_name AS dentist_name
+               FROM appointments a
+               JOIN patients p ON p.patient_id = a.patient_id
+               LEFT JOIN patient_accounts pa ON pa.patient_id = p.patient_id
+               JOIN services s ON s.service_id = a.service_id
+               LEFT JOIN dentists d ON d.dentist_id = a.dentist_id
+               LEFT JOIN users u ON u.user_id = d.user_id
+              WHERE a.appointment_id = ?",
+            [$appointment_id]
+        )->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        $updated = bookingStatement(
+            $pdo,
+            "UPDATE appointments
+                SET appointment_date = ?, appointment_time = ?, status = 'pending', updated_at = NOW()
+              WHERE appointment_id = ?
+                AND appointment_date = ?
+                AND appointment_time = ?
+                AND status = ?",
+            [
+                $new_date,
+                $new_time_str,
+                $appointment_id,
+                $locked['appointment_date'],
+                $locked['appointment_time'],
+                $locked['status'],
+            ]
+        );
+        if ($updated->rowCount() !== 1) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'This appointment was changed by another request. Please refresh the page and try again.'];
+        }
+
         $pdo->commit();
     } catch (Throwable $e) {
+        $state = $e instanceof PDOException ? (string)($e->errorInfo[0] ?? $e->getCode()) : '';
+        $detail = $e instanceof PDOException ? (string)($e->errorInfo[2] ?? $e->getMessage()) : $e->getMessage();
         if ($pdo->inTransaction()) {
-            $pdo->rollBack();
+            try {
+                $pdo->rollBack();
+            } catch (Throwable $rollbackError) {
+                error_log('rescheduleAppointment rollback failed: ' . $rollbackError->getMessage());
+            }
         }
-        error_log('rescheduleAppointment failed: ' . $e->getMessage());
-        return false;
+        error_log(sprintf('rescheduleAppointment failed: appointment=%d sqlstate=%s detail=%s message=%s', $appointment_id, $state, $detail, $e->getMessage()));
+
+        if ($state === '23P01' || ($state === '23505' && stripos($detail, 'appointment_number') === false)) {
+            return ['ok' => false, 'error' => 'That time slot was just booked. Please refresh the available slots and choose another time.'];
+        }
+        return ['ok' => false, 'error' => 'The appointment could not be rescheduled. Your original appointment was not changed. Please try again.'];
     }
 
-    logActivity('appointment_rescheduled', "Appointment {$apt['appointment_number']} → {$new_date} {$new_time_str}", $rescheduled_by_user_id, $apt['patient_id']);
+    logActivity('appointment_rescheduled', "Appointment {$locked['appointment_number']} → {$new_date} {$new_time_str}", $rescheduled_by_user_id, $locked['patient_id']);
 
     if (function_exists('appointmentHistoryLog')) {
         appointmentHistoryLog(
             (int)$appointment_id,
             'rescheduled',
-            'Moved from ' . $apt['appointment_date'] . ' ' . $apt['appointment_time'] . ' to ' . $new_date . ' ' . $new_time_str . '.',
+            'Moved from ' . $locked['appointment_date'] . ' ' . $locked['appointment_time'] . ' to ' . $new_date . ' ' . $new_time_str . '.',
             'patient'
         );
         notifyAppointmentEvent((int)$appointment_id, 'rescheduled', [
@@ -1157,50 +1330,107 @@ function rescheduleAppointment($appointment_id, $new_date, $new_time, $reschedul
         ]);
     }
 
-    if (!empty($apt['patient_email'])) {
+    if (!empty($info['patient_email'])) {
         require_once __DIR__ . '/mailer.php';
         $mailer = getMailer();
-        $patient_name = trim($apt['first_name'] . ' ' . $apt['last_name']);
+        $patient_name = trim(($info['first_name'] ?? '') . ' ' . ($info['last_name'] ?? ''));
         $appointment_data = [
-            'appointment_number' => $apt['appointment_number'],
-            'service' => $apt['service_name'],
+            'appointment_number' => $locked['appointment_number'],
+            'service' => $info['service_name'] ?? '',
             'date' => formatDate($new_date),
             'time' => formatTime($new_time_str),
-            'dentist' => $apt['dentist_name'] ?? 'TBD'
+            'dentist' => $info['dentist_name'] ?? 'TBD'
         ];
         try {
-            $mailer->sendAppointmentRescheduled($apt['patient_email'], $patient_name, $appointment_data);
+            $mailer->sendAppointmentRescheduled($info['patient_email'], $patient_name, $appointment_data);
         } catch (Exception $e) {
             error_log("Failed to send reschedule email: " . $e->getMessage());
         }
     }
 
-    return true;
+    return ['ok' => true, 'error' => null];
+}
+
+/** Backwards-compatible boolean wrapper; see rescheduleAppointmentLastError(). */
+function rescheduleAppointment($appointment_id, $new_date, $new_time, $rescheduled_by_user_id = null, array $options = [])
+{
+    $result = rescheduleAppointmentAttempt($appointment_id, $new_date, $new_time, $rescheduled_by_user_id, $options);
+    $GLOBALS['denthub_reschedule_last_error'] = (string)($result['error'] ?? '');
+    return !empty($result['ok']);
+}
+
+/** Error message from the most recent rescheduleAppointment() call. */
+function rescheduleAppointmentLastError(): string
+{
+    return (string)($GLOBALS['denthub_reschedule_last_error'] ?? '');
 }
 
 /**
- * Auto-mark overdue appointments (past date) that are still pending/confirmed as no_show.
- * This helps keep the UI consistent without a separate cron.
+ * Automatic No Show job for confirmed appointments that were never updated.
+ *
+ * Runs from cron/clinic-maintenance.php (not from page views). Only confirmed
+ * appointments past their branch's closing time plus one hour are marked
+ * no_show. Pending, completed, cancelled and existing no_show rows are never
+ * touched. updateAppointmentStatus() guards the transition on status, so
+ * repeated runs cannot duplicate notifications or emails.
+ *
+ * @return array{marked:int}
  */
-function autoUpdateOverdueAppointments() {
-    $db = getDB();
-    $today = date('Y-m-d');
+function autoMarkConfirmedNoShow() {
+    require_once __DIR__ . '/booking-rules.php';
 
-    // Find affected appointments first so we can update patients individually.
+    $db = getDB();
+    $now = bookingNow();
+    $today = $now->format('Y-m-d');
+    $marked = 0;
+
     $stmt = $db->prepare("
-        SELECT appointment_id
+        SELECT appointment_id, branch_id, appointment_date, appointment_time
         FROM appointments
-        WHERE appointment_date < ?
-          AND status IN ('pending', 'confirmed')
-        LIMIT 200
+        WHERE status = 'confirmed'
+          AND appointment_date <= ?
+        ORDER BY appointment_date ASC, appointment_time ASC
     ");
     $stmt->bind_param("s", $today);
     $stmt->execute();
     $result = $stmt->get_result();
 
+    $candidates = [];
     while ($row = $result->fetch_assoc()) {
-        updateAppointmentStatus((int)$row['appointment_id'], 'no_show');
+        $candidates[] = $row;
     }
+
+    $deadlineCache = [];
+    foreach ($candidates as $row) {
+        $branchId = (int)$row['branch_id'];
+        if (!isset($deadlineCache[$branchId])) {
+            [$open, $close] = getClinicOperatingHours($branchId);
+            $deadlineCache[$branchId] = $close;
+        }
+        $close = $deadlineCache[$branchId];
+        $closeDt = DateTimeImmutable::createFromFormat(
+            '!Y-m-d H:i:s',
+            $row['appointment_date'] . ' ' . $close,
+            $now->getTimezone()
+        );
+        $scheduled = DateTimeImmutable::createFromFormat(
+            '!Y-m-d H:i:s',
+            $row['appointment_date'] . ' ' . $row['appointment_time'],
+            $now->getTimezone()
+        );
+        if (!$closeDt || !$scheduled) {
+            continue;
+        }
+        $deadline = $closeDt->modify('+1 hour');
+        if ($now < $deadline || $now < $scheduled) {
+            continue;
+        }
+        if (updateAppointmentStatus((int)$row['appointment_id'], 'no_show', null, null)) {
+            $marked++;
+        }
+    }
+
+    return ['marked' => $marked];
 }
 
 // Get lab case status badge class
@@ -1242,47 +1472,46 @@ function formatBytes($bytes) {
     return number_format($gb, 2) . ' GB';
 }
 
-// Get available status options based on current status and appointment date
-function getAvailableStatusOptions($current_status, $appointment_date = null) {
+// Get available status options based on current status and the appointment's
+// scheduled date and time in the clinic timezone. Both the UI and
+// updateAppointmentStatus() use this list, so frontend and backend agree.
+function getAvailableStatusOptions($current_status, $appointment_date = null, $appointment_time = null) {
+    require_once __DIR__ . '/booking-rules.php';
+
     $options = [];
-    $today = date('Y-m-d');
-    
-    // Determine if appointment is today, past, or future
-    $is_today = false;
+    $now = bookingNow();
     $is_past = false;
-    $is_future = false;
-    
+
     if ($appointment_date) {
         $appt_date = date('Y-m-d', strtotime($appointment_date));
-        if ($appt_date === $today) {
-            $is_today = true;
-        } elseif ($appt_date < $today) {
+        if ($appt_date < $now->format('Y-m-d')) {
             $is_past = true;
-        } else {
-            $is_future = true;
+        } elseif ($appt_date === $now->format('Y-m-d') && $appointment_time) {
+            $normTime = normalizeBookingTime((string)$appointment_time);
+            if ($normTime !== null) {
+                $scheduled = DateTimeImmutable::createFromFormat(
+                    '!Y-m-d H:i:s',
+                    $appt_date . ' ' . $normTime,
+                    $now->getTimezone()
+                );
+                $is_past = $scheduled && $scheduled <= $now;
+            }
         }
     }
-    
+
     switch ($current_status) {
         case 'pending':
-            if ($is_today) {
-                // Today's pending appointments can only be cancelled or marked as no show
-                // (Too late to confirm on the same day)
-                $options = [
-                    'pending' => 'Pending',
-                    'cancelled' => 'Cancelled',
-                    'no_show' => 'No Show'
-                ];
-            } elseif ($is_past) {
-                // Past pending appointments can be completed, cancelled, or no show
+            if ($is_past) {
+                // Passed pending appointments cannot be confirmed; staff resolve
+                // them with the existing completed/cancelled workflow. Pending is
+                // never marked No Show.
                 $options = [
                     'pending' => 'Pending',
                     'completed' => 'Completed',
-                    'cancelled' => 'Cancelled',
-                    'no_show' => 'No Show'
+                    'cancelled' => 'Cancelled'
                 ];
             } else {
-                // Future pending appointments can be confirmed or cancelled (no no_show yet, no completed)
+                // Upcoming pending appointments (including later today) can be confirmed.
                 $options = [
                     'pending' => 'Pending',
                     'confirmed' => 'Confirmed',
@@ -1290,18 +1519,10 @@ function getAvailableStatusOptions($current_status, $appointment_date = null) {
                 ];
             }
             break;
-            
+
         case 'confirmed':
-            if ($is_today) {
-                // Today's confirmed appointments can be completed, cancelled, or no show
-                $options = [
-                    'confirmed' => 'Confirmed',
-                    'completed' => 'Completed',
-                    'cancelled' => 'Cancelled',
-                    'no_show' => 'No Show'
-                ];
-            } elseif ($is_past) {
-                // Past confirmed appointments can be completed, cancelled, or no show
+            if ($is_past) {
+                // Scheduled time has passed: staff can complete, cancel or mark no-show.
                 $options = [
                     'confirmed' => 'Confirmed',
                     'completed' => 'Completed',
@@ -1309,14 +1530,14 @@ function getAvailableStatusOptions($current_status, $appointment_date = null) {
                     'no_show' => 'No Show'
                 ];
             } else {
-                // Future confirmed appointments can only be cancelled (can't complete or no_show future appointments)
+                // Upcoming confirmed appointments cannot be completed or marked no-show yet.
                 $options = [
                     'confirmed' => 'Confirmed',
                     'cancelled' => 'Cancelled'
                 ];
             }
             break;
-            
+
         case 'completed':
         case 'cancelled':
         case 'no_show':
@@ -1325,34 +1546,15 @@ function getAvailableStatusOptions($current_status, $appointment_date = null) {
                 $current_status => ucfirst(str_replace('_', ' ', $current_status))
             ];
             break;
-            
+
         default:
-            // Default: allow all transitions based on date
-            if ($is_today) {
-                $options = [
-                    'pending' => 'Pending',
-                    'confirmed' => 'Confirmed',
-                    'completed' => 'Completed',
-                    'cancelled' => 'Cancelled',
-                    'no_show' => 'No Show'
-                ];
-            } elseif ($is_future) {
-                $options = [
-                    'pending' => 'Pending',
-                    'confirmed' => 'Confirmed',
-                    'cancelled' => 'Cancelled'
-                ];
-            } else {
-                $options = [
-                    'pending' => 'Pending',
-                    'confirmed' => 'Confirmed',
-                    'completed' => 'Completed',
-                    'cancelled' => 'Cancelled',
-                    'no_show' => 'No Show'
-                ];
-            }
+            $options = [
+                'pending' => 'Pending',
+                'confirmed' => 'Confirmed',
+                'cancelled' => 'Cancelled'
+            ];
     }
-    
+
     return $options;
 }
 
@@ -1435,20 +1637,24 @@ function canBookOnline($patient_id) {
  * Upcoming = appointment_date in the future, or today with time in the future.
  */
 function hasUpcomingAppointment($patient_id) {
+    require_once __DIR__ . '/booking-rules.php';
     $db = getDB();
+    $now = bookingNow();
+    $today = $now->format('Y-m-d');
+    $currentTime = $now->format('H:i:s');
     $sql = "
         SELECT 1
         FROM appointments
         WHERE patient_id = ?
           AND status IN ('pending', 'confirmed')
           AND (
-                appointment_date > CURRENT_DATE
-             OR (appointment_date = CURRENT_DATE AND appointment_time >= CURRENT_TIME)
+                appointment_date > ?
+             OR (appointment_date = ? AND appointment_time >= ?)
           )
         LIMIT 1
     ";
     $stmt = $db->prepare($sql);
-    $stmt->bind_param("i", $patient_id);
+    $stmt->bind_param("isss", $patient_id, $today, $today, $currentTime);
     $stmt->execute();
     $res = $stmt->get_result();
     return $res->num_rows > 0;

@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
             header('Location: view-appointment.php?id=' . $appointment_id . '&unchanged=1');
             exit;
         }
-        $allowed_statuses = array_keys(getAvailableStatusOptions($current_status, $appointment['appointment_date']));
+        $allowed_statuses = array_keys(getAvailableStatusOptions($current_status, $appointment['appointment_date'], $appointment['appointment_time'] ?? null));
         if (in_array($status, $allowed_statuses, true) && updateAppointmentStatus($appointment_id, $status, $notes, $_SESSION['user_id'] ?? null)) {
             header('Location: view-appointment.php?id=' . $appointment_id . '&updated=1');
             exit;
@@ -66,11 +66,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
     } else {
         $new_date = sanitize($_POST['reschedule_date'] ?? '');
         $new_time = sanitize($_POST['reschedule_time'] ?? '');
-        if (in_array($appointment['status'], ['pending', 'confirmed'], true) && rescheduleAppointment($appointment_id, $new_date, $new_time, $_SESSION['user_id'] ?? null)) {
-            header('Location: view-appointment.php?id=' . $appointment_id . '&rescheduled=1');
-            exit;
+        if (in_array($appointment['status'], ['pending', 'confirmed'], true) && $new_date && $new_time) {
+            $options = [
+                'expected_date' => sanitize($_POST['original_date'] ?? ''),
+                'expected_time' => sanitize($_POST['original_time'] ?? ''),
+                'expected_status' => sanitize($_POST['original_status'] ?? ''),
+            ];
+            if (rescheduleAppointment($appointment_id, $new_date, $new_time, $_SESSION['user_id'] ?? null, $options)) {
+                header('Location: view-appointment.php?id=' . $appointment_id . '&rescheduled=1');
+                exit;
+            }
+            $reschedule_error = rescheduleAppointmentLastError() ?: 'Failed to reschedule. The slot may be outside the 1-hour window, the dentist\'s schedule, or already taken.';
+        } else {
+            $reschedule_error = 'Failed to reschedule. The slot may be outside the 1-hour window, the dentist\'s schedule, or already taken.';
         }
-        $reschedule_error = 'Failed to reschedule. The slot may be outside the 3-hour window, the dentist\'s schedule, or already taken.';
     }
 }
 

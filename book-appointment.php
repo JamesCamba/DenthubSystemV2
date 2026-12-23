@@ -38,20 +38,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Check if user is logged in
     if (!isPatientLoggedIn()) {
         $error = 'Please login first to book an appointment.';
+    } elseif (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $error = 'Security check failed. Please refresh the page and try again.';
     } else {
         $patient_id = $_SESSION['patient_id'];
-        $service_id = intval($_POST['service_id']);
+        $service_id = intval($_POST['service_id'] ?? 0);
         $dentist_id = !empty($_POST['dentist_id']) ? intval($_POST['dentist_id']) : null;
-        $appointment_date = $_POST['appointment_date'];
-        $appointment_time = $_POST['appointment_time'];
+        $appointment_date = $_POST['appointment_date'] ?? '';
+        $appointment_time = $_POST['appointment_time'] ?? '';
         $reason_for_visit = sanitize($_POST['reason_for_visit'] ?? '');
         $branch_id = !empty($_POST['branch_id']) ? intval($_POST['branch_id']) : 1;
 
-        // Validation
-        if (empty($service_id) || empty($appointment_date) || empty($appointment_time)) {
-            $error = 'Please fill in all required fields.';
+        // Validation: a specific dentist is always required.
+        if (empty($service_id) || empty($appointment_date) || empty($appointment_time) || !$dentist_id) {
+            $error = 'Please fill in all required fields, including a dentist.';
         } else {
-            // Same-day booking is allowed, but only 3 hours ahead (Asia/Manila).
+            // Same-day booking is allowed, but only 1 hour ahead (Asia/Manila).
             $normalizedDate = normalizeBookingDate($appointment_date);
             $today = bookingNow()->format('Y-m-d');
             $maxBookingDate = bookingNow()->modify('+6 months')->format('Y-m-d');
@@ -68,10 +70,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'You have multiple recent no-shows. Please call the clinic to book a new appointment.';
         } elseif (empty($error) && isDateBlocked($appointment_date, $branch_id)) {
             $error = 'Selected date is not available.';
-        } elseif (empty($error) && $dentist_id !== null && !dentistIsAssignedToBranch($dentist_id, $branch_id)) {
-            $error = 'That dentist is not assigned to the selected branch.';
+        } elseif (empty($error) && !dentistIsAssignedToBranch($dentist_id, $branch_id)) {
+            $error = 'That dentist is not available for the selected branch.';
+        } elseif (empty($error) && !dentistIsEligibleForService($dentist_id, $service_id)) {
+            $error = 'That dentist is not qualified for the selected service.';
         } elseif (empty($error)) {
-            // Atomic create: validates the window again, locks the dentist/day and
+            // Atomic create: validates the window again after the lock and
             // relies on the exclusion constraint against simultaneous requests.
             $created = createAppointmentAtomic([
                 'patient_id' => $patient_id,
@@ -97,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Date picker window. Same-day booking is allowed; eligible same-day times are
-// filtered to at least 3 hours ahead by the availability API and the backend.
+// filtered to at least 1 hour ahead by the availability API and the backend.
 $minDate = new DateTimeImmutable('today');
 $maxDate = $minDate->modify('+6 months');
 ?>
@@ -147,11 +151,12 @@ $maxDate = $minDate->modify('+6 months');
                                 </div>
                             <?php endif; ?>
                             <form method="POST" action="" id="appointmentForm">
+                                <?php echo csrfField(); ?>
                                 <div class="mb-3">
                                     <label class="form-label">Preferred Date <span class="text-danger">*</span></label>
                                     <?php
                                         $today = new DateTimeImmutable('today');
-                                        $minDate = $today->modify('+1 day');
+                                        $minDate = $today;
                                         $maxDate = $today->modify('+6 months');
                                     ?>
                                     <input type="date" class="form-control" name="appointment_date" id="appointment_date" 
@@ -159,7 +164,7 @@ $maxDate = $minDate->modify('+6 months');
                                            max="<?php echo $maxDate->format('Y-m-d'); ?>"
                                            required
                                            value="<?php echo htmlspecialchars($prefill_date); ?>">
-                                    <small class="text-muted">Select a future date. Only dates with available slots will allow you to proceed.</small>
+                                    <small class="text-muted">Select a date. Same-day slots are available when they are at least 1 hour ahead of the current time.</small>
                                     <div class="text-danger small mt-1 d-none" id="dateError"></div>
                                 </div>
 
@@ -185,11 +190,11 @@ $maxDate = $minDate->modify('+6 months');
                                 </div>
 
                                 <div class="mb-3">
-                                    <label class="form-label">Dentist <span class="text-muted">(Required once service selected)</span></label>
-                                    <select class="form-select" name="dentist_id" id="dentist_id" disabled>
+                                    <label class="form-label">Dentist <span class="text-danger">*</span></label>
+                                    <select class="form-select" name="dentist_id" id="dentist_id" required disabled>
                                         <option value="">Select date, branch and service first</option>
                                     </select>
-                                    <small class="text-muted">Only dentists with availability for the selected date, branch, and service are shown.</small>
+                                    <small class="text-muted">Only dentists qualified for the selected service and available on the selected date and branch are shown.</small>
                                     <div class="text-danger small mt-1 d-none" id="dentistError"></div>
                                 </div>
 
@@ -198,7 +203,7 @@ $maxDate = $minDate->modify('+6 months');
                                     <select class="form-select" name="appointment_time" id="appointment_time" required disabled>
                                         <option value="">Select dentist first</option>
                                     </select>
-                                    <small class="text-muted">Only available time slots for your chosen dentist will appear here.</small>
+                                    <small class="text-muted">Only available time slots for your chosen dentist and service will appear here.</small>
                                     <div class="text-danger small mt-1 d-none" id="timeError"></div>
                                 </div>
 
@@ -446,19 +451,22 @@ $maxDate = $minDate->modify('+6 months');
             const date = dateInput.value;
             const branchId = branchSelect.value;
             const dentistId = dentistSelect.value;
+            const serviceId = serviceSelect.value;
             if (!date || !branchId || !dentistId) {
                 return;
             }
-            await loadSlots(date, branchId, dentistId);
+            await loadSlots(date, branchId, dentistId, serviceId);
         }
 
-        async function loadSlots(date, branchId, dentistId) {
+        async function loadSlots(date, branchId, dentistId, serviceId) {
             timeSelect.disabled = true;
             timeSelect.innerHTML = '<option value="">Loading slots...</option>';
             showError(timeError, '');
 
             try {
-                const res = await fetch(`api/get-available-slots.php?date=${encodeURIComponent(date)}&dentist_id=${encodeURIComponent(dentistId)}&branch_id=${encodeURIComponent(branchId)}`);
+                let url = `api/get-available-slots.php?date=${encodeURIComponent(date)}&dentist_id=${encodeURIComponent(dentistId)}&branch_id=${encodeURIComponent(branchId)}`;
+                if (serviceId) url += `&service_id=${encodeURIComponent(serviceId)}`;
+                const res = await fetch(url);
                 const data = await res.json();
                 timeSelect.innerHTML = '<option value="">Select time...</option>';
                 if (data.success && data.slots && data.slots.length > 0) {
@@ -536,4 +544,3 @@ $maxDate = $minDate->modify('+6 months');
     </script>
 </body>
 </html>
-

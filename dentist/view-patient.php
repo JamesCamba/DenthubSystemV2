@@ -136,7 +136,7 @@ $imagesByRecord = treatmentImagesForRecords(array_map(function ($r) { return (in
                                         <td><code><?php echo htmlspecialchars($apt['appointment_number']); ?></code></td>
                                         <td class="text-nowrap"><?php echo formatDate($apt['appointment_date']); ?><span class="d-block small text-muted"><?php echo formatTime($apt['appointment_time']); ?></span></td>
                                         <td><?php echo htmlspecialchars($apt['service_name']); ?></td>
-                                        <td><?php echo htmlspecialchars($apt['dentist_name'] ?: 'Any'); ?></td>
+                                        <td><?php echo htmlspecialchars($apt['dentist_name'] ?: 'Not assigned'); ?></td>
                                         <td><span class="badge bg-<?php echo getStatusBadge($apt['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $apt['status'])); ?></span></td>
                                         <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="view-appointment.php?id=<?php echo (int)$apt['appointment_id']; ?>">View</a></td>
                                     </tr>

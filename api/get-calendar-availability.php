@@ -2,11 +2,13 @@
 /**
  * API: Calendar availability by day for a month.
  * Params: branch_id, role=admin|dentist|patient, year, month
+ * Duration-aware conflicts and exact 1-hour filtering for today.
  */
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/booking-rules.php';
 
 header('Content-Type: application/json');
 
@@ -15,25 +17,20 @@ header('Content-Type: application/json');
 session_write_close();
 
 $branch_id = isset($_GET['branch_id']) ? (int)$_GET['branch_id'] : 0;
+$requested_branch_id = $branch_id;
 $role = $_GET['role'] ?? '';
-if (($_SESSION['role'] ?? '') === 'receptionist') {
-    $branch_id = (int)($_SESSION['branch_id'] ?? 0);
-}
 $year = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
 $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
 
-if ($branch_id <= 0) {
-    echo json_encode(['success' => false, 'message' => 'branch_id is required']);
-    exit;
-}
-
 try {
     $db = getDB();
-
+    $session_role = $_SESSION['role'] ?? '';
     $dentist_id = null;
-    if ($role === 'dentist') {
+
+    // Role scoping comes from the session, never from the request alone.
+    if ($session_role === 'dentist' || $role === 'dentist') {
         requireRole('dentist');
-        $stmt = $db->prepare("SELECT d.dentist_id FROM dentists d WHERE d.user_id = ?");
+        $stmt = $db->prepare("SELECT d.dentist_id, d.branch_id FROM dentists d WHERE d.user_id = ?");
         $stmt->bind_param("i", $_SESSION['user_id']);
         $stmt->execute();
         $dent = $stmt->get_result()->fetch_assoc();
@@ -41,17 +38,38 @@ try {
             echo json_encode(['success' => false, 'message' => 'Dentist not found']);
             exit;
         }
+        $assigned_branch_id = (int)$dent['branch_id'];
+        if ($assigned_branch_id <= 0) {
+            echo json_encode(['success' => false, 'message' => 'No branch is assigned to this dentist']);
+            exit;
+        }
+        if ($requested_branch_id > 0 && $requested_branch_id !== $assigned_branch_id) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'You can only view the schedule of your assigned branch']);
+            exit;
+        }
+        $branch_id = $assigned_branch_id;
         $dentist_id = (int)$dent['dentist_id'];
+    } elseif ($session_role === 'receptionist') {
+        $branch_id = (int)($_SESSION['branch_id'] ?? 0);
     } elseif ($role === 'patient') {
         requirePatientLogin();
     } else {
-        // admin or unspecified -> treat as admin
-        requireLogin();
+        requireRole(['admin', 'staff']);
+    }
+
+    if ($branch_id <= 0) {
+        echo json_encode(['success' => false, 'message' => 'branch_id is required']);
+        exit;
     }
 
     $start = sprintf('%04d-%02d-01', $year, $month);
     $days_in_month = (int)date('t', strtotime($start));
     $end = sprintf('%04d-%02d-%02d', $year, $month, $days_in_month);
+
+    $now = bookingNow();
+    $today = $now->format('Y-m-d');
+    $cutoffTime = bookingEarliestMoment($now)->format('H:i:s');
 
     // Resolve clinic operating hours once per request (with PHP fallback defaults).
     [$open_time, $close_time] = getClinicOperatingHours($branch_id);
@@ -114,14 +132,22 @@ try {
              AND ts.slot_time >= w.start_time
              AND ts.slot_time <  w.end_time
             WHERE w.start_time < w.end_time
+              AND w.date >= ?::date
+              AND (w.date <> ?::date OR ts.slot_time >= ?::time)
               AND NOT EXISTS (
                     SELECT 1
                     FROM appointments a
-                    WHERE a.appointment_date = w.date
-                      AND a.appointment_time = ts.slot_time
-                      AND a.branch_id = ?
-                      AND a.status IN ('pending', 'confirmed')
+                    WHERE a.status IN ('pending', 'confirmed')
                       AND a.dentist_id = w.dentist_id
+                      AND tsrange(
+                            a.appointment_date + a.appointment_time,
+                            a.appointment_date + a.appointment_time
+                                + make_interval(mins => GREATEST(COALESCE(a.duration_minutes, 30), 1)),
+                            '[)')
+                          && tsrange(
+                            w.date + ts.slot_time,
+                            w.date + ts.slot_time + make_interval(mins => 30),
+                            '[)')
                 )
             GROUP BY w.date
         ),
@@ -143,14 +169,16 @@ try {
         ORDER BY d.d
     ";
 
-    $params[] = $open_time;  // for GREATEST(open_time, '10:00')
-    $params[] = $close_time; // for LEAST(close_time, '18:00')
-    $params[] = $branch_id;  // ms.branch_id
-    $params[] = $branch_id; // appointments.branch_id
-    $params[] = $branch_id; // blocks.branch_id
+    $params[] = $open_time;
+    $params[] = $close_time;
+    $params[] = $branch_id;
+    $params[] = $today;
+    $params[] = $today;
+    $params[] = $cutoffTime;
+    $params[] = $branch_id;
     $params[] = $start;
     $params[] = $end;
-    $types   .= "ssiiiss";
+    $types   .= "ssisssiss";
 
     $stmt = $db->prepare($sql);
     $stmt->bind_param($types, ...$params);
@@ -178,4 +206,3 @@ try {
     error_log('get-calendar-availability error: ' . $e->getMessage());
     echo json_encode(['success' => false, 'message' => 'Server error']);
 }
-

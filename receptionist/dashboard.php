@@ -112,7 +112,7 @@ $requestCount = (int)($pendingRequests->get_result()->fetch_assoc()['c'] ?? 0);
                 <h1 class="denthub-page-title mb-1">Front desk dashboard</h1>
                 <p class="text-muted mb-0"><i class="bi bi-geo-alt me-1"></i><?php echo htmlspecialchars($branchName); ?> · <?php echo date('F d, Y'); ?></p>
             </div>
-            <a href="appointments.php" class="btn btn-primary"><i class="bi bi-calendar-check me-1"></i>All appointments</a>
+            <a href="../admin/add-appointment.php" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i>Add Appointment</a>
         </div>
 
         <div class="row g-3 mb-4 dh-rec-stats">
@@ -166,7 +166,7 @@ $requestCount = (int)($pendingRequests->get_result()->fetch_assoc()['c'] ?? 0);
                                             <td class="text-nowrap"><?php echo formatTime($apt['appointment_time']); ?></td>
                                             <td><?php echo htmlspecialchars($apt['last_name'] . ', ' . $apt['first_name']); ?></td>
                                             <td><?php echo htmlspecialchars($apt['service_name']); ?></td>
-                                            <td><?php echo htmlspecialchars($apt['dentist_name'] ?: 'Any'); ?></td>
+                                            <td><?php echo htmlspecialchars($apt['dentist_name'] ?: 'Not assigned'); ?></td>
                                             <td><span class="badge bg-<?php echo getStatusBadge($apt['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $apt['status'])); ?></span></td>
                                             <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="view-appointment.php?id=<?php echo (int)$apt['appointment_id']; ?>">View</a></td>
                                         </tr>

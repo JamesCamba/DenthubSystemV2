@@ -1,40 +1,65 @@
 <?php
 /**
- * Denthub Dental Clinic - View Patient Details
+ * Denthub Dental Clinic - Admin Patient Record (all patients)
+ * Uses the same layout as the Receptionist and Dentist patient detail pages.
  */
 require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/treatment-records.php';
+require_once '../includes/treatment-media.php';
 
 requireRole(['admin', 'staff']);
 
-$patient_id = intval($_GET['id'] ?? 0);
 $db = getDB();
+$patientId = (int)($_GET['id'] ?? 0);
 
-// Get patient info
-$stmt = $db->prepare("SELECT * FROM patients WHERE patient_id = ?");
-$stmt->bind_param("i", $patient_id);
+$stmt = $db->prepare('SELECT * FROM patients WHERE patient_id = ?');
+$stmt->bind_param('i', $patientId);
 $stmt->execute();
 $patient = $stmt->get_result()->fetch_assoc();
-
 if (!$patient) {
     header('Location: patients.php');
     exit;
 }
 
-// Get patient appointments
-$stmt = $db->prepare("SELECT a.*, s.service_name, u.full_name as dentist_name
-                      FROM appointments a
-                      JOIN services s ON a.service_id = s.service_id
-                      LEFT JOIN dentists d ON a.dentist_id = d.dentist_id
-                      LEFT JOIN users u ON d.user_id = u.user_id
-                      WHERE a.patient_id = ?
-                      ORDER BY a.appointment_date DESC, a.appointment_time DESC
-                      LIMIT 20");
-$stmt->bind_param("i", $patient_id);
+// Admin sees every appointment for the patient.
+$stmt = $db->prepare(
+    "SELECT a.appointment_id, a.appointment_number, a.appointment_date, a.appointment_time, a.status,
+            s.service_name, u.full_name AS dentist_name
+     FROM appointments a
+     JOIN services s ON s.service_id = a.service_id
+     LEFT JOIN dentists d ON d.dentist_id = a.dentist_id
+     LEFT JOIN users u ON u.user_id = d.user_id
+     WHERE a.patient_id = ?
+     ORDER BY a.appointment_date DESC, a.appointment_time DESC
+     LIMIT 30"
+);
+$stmt->bind_param('i', $patientId);
 $stmt->execute();
-$appointments = $stmt->get_result();
+$appointments = [];
+$res = $stmt->get_result();
+while ($row = $res->fetch_assoc()) {
+    $appointments[] = $row;
+}
+
+// Admin sees every non-deleted treatment record and its images.
+$stmt = $db->prepare(
+    "SELECT tr.*, u.full_name AS created_by_name
+     FROM treatment_records tr
+     LEFT JOIN users u ON u.user_id = tr.created_by_user_id
+     WHERE tr.patient_id = ? AND tr.is_deleted = FALSE
+     ORDER BY tr.created_at DESC"
+);
+$stmt->bind_param('i', $patientId);
+$stmt->execute();
+$records = [];
+$res = $stmt->get_result();
+while ($row = $res->fetch_assoc()) {
+    $records[] = $row;
+}
+$imagesByRecord = treatmentImagesForRecords(array_map(function ($r) { return (int)$r['record_id']; }, $records));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -42,7 +67,7 @@ $appointments = $stmt->get_result();
     <meta charset="UTF-8">
     <?php echo denthubFaviconTags(); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>View Patient - <?php echo APP_NAME; ?></title>
+    <title>Patient Record - <?php echo APP_NAME; ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <link rel="stylesheet" href="../assets/css/style.css">
@@ -53,111 +78,114 @@ $appointments = $stmt->get_result();
 
     <main class="denthub-main">
     <div class="container-fluid py-4">
-        <h1 class="denthub-page-title">Patient Profile</h1>
-        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-            <div>
-                <a href="add-appointment.php?patient_id=<?php echo $patient_id; ?>" class="btn btn-primary">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+            <h1 class="denthub-page-title mb-0"><?php echo htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']); ?></h1>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="add-appointment.php?patient_id=<?php echo (int)$patient['patient_id']; ?>" class="btn btn-primary">
                     <i class="bi bi-plus-circle"></i> New Appointment
                 </a>
-                <a href="patients.php" class="btn btn-secondary">Back to Patients</a>
+                <a href="patients.php" class="btn btn-secondary">Back to patients</a>
             </div>
         </div>
 
-        <div class="row">
-            <div class="col-md-4">
-                <div class="card mb-4 denthub-card-rounded shadow-sm">
-                    <div class="view-patient-tab-primary">
-                        <h5 class="mb-0">Personal Information</h5>
-                    </div>
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-header"><h5 class="mb-0">Patient information</h5></div>
                     <div class="card-body">
-                        <p><strong>Patient Number:</strong><br><code><?php echo htmlspecialchars($patient['patient_number']); ?></code></p>
-                        <p><strong>Name:</strong><br><?php echo htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']); ?></p>
-                        <?php if ($patient['middle_name']): ?>
-                        <p><strong>Middle Name:</strong><br><?php echo htmlspecialchars($patient['middle_name']); ?></p>
-                        <?php endif; ?>
-                        <p><strong>Email:</strong><br>
-                            <span class="sensitive-value">
-                                <span class="sensitive-masked"><?php echo htmlspecialchars(maskEmail($patient['email'])); ?></span>
-                                <span class="sensitive-full d-none"><?php echo htmlspecialchars($patient['email']); ?></span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary sensitive-toggle ms-1">
-                                    <i class="bi bi-eye"></i>
-                                </button>
-                            </span>
-                        </p>
-                        <p><strong>Phone:</strong><br>
-                            <span class="sensitive-value">
-                                <span class="sensitive-masked"><?php echo htmlspecialchars(maskPhone($patient['phone'])); ?></span>
-                                <span class="sensitive-full d-none"><?php echo htmlspecialchars($patient['phone']); ?></span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary sensitive-toggle ms-1">
-                                    <i class="bi bi-eye"></i>
-                                </button>
-                            </span>
-                        </p>
-                        <?php if ($patient['birthdate']): ?>
-                        <p><strong>Birthdate:</strong><br><?php echo formatDate($patient['birthdate']); ?></p>
-                        <?php endif; ?>
-                        <?php if ($patient['gender']): ?>
-                        <p><strong>Gender:</strong><br><?php echo htmlspecialchars($patient['gender']); ?></p>
-                        <?php endif; ?>
-                        <?php if ($patient['address']): ?>
-                        <p><strong>Address:</strong><br><?php echo nl2br(htmlspecialchars($patient['address'])); ?></p>
-                        <?php endif; ?>
-                        <?php if ($patient['medical_history']): ?>
-                        <p><strong>Medical History:</strong><br><?php echo nl2br(htmlspecialchars($patient['medical_history'])); ?></p>
-                        <?php endif; ?>
-                        <?php if ($patient['allergies']): ?>
-                        <p><strong>Allergies:</strong><br><?php echo nl2br(htmlspecialchars($patient['allergies'])); ?></p>
-                        <?php endif; ?>
+                        <dl class="row mb-0 dh-detail-list">
+                            <dt class="col-5">Patient #</dt><dd class="col-7"><code><?php echo htmlspecialchars($patient['patient_number']); ?></code></dd>
+                            <dt class="col-5">Name</dt><dd class="col-7"><?php echo htmlspecialchars($patient['first_name'] . ' ' . $patient['last_name']); ?></dd>
+                            <?php if (!empty($patient['middle_name'])): ?>
+                                <dt class="col-5">Middle name</dt><dd class="col-7"><?php echo htmlspecialchars($patient['middle_name']); ?></dd>
+                            <?php endif; ?>
+                            <dt class="col-5">Phone</dt>
+                            <dd class="col-7">
+                                <span class="sensitive-value">
+                                    <span class="sensitive-masked"><?php echo htmlspecialchars(maskPhone($patient['phone'] ?? '')); ?></span>
+                                    <span class="sensitive-full d-none"><?php echo htmlspecialchars($patient['phone'] ?? ''); ?></span>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary sensitive-toggle ms-1" aria-label="Show phone">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </span>
+                            </dd>
+                            <dt class="col-5">Email</dt>
+                            <dd class="col-7">
+                                <span class="sensitive-value">
+                                    <span class="sensitive-masked"><?php echo htmlspecialchars(maskEmail($patient['email'] ?? '')); ?></span>
+                                    <span class="sensitive-full d-none"><?php echo htmlspecialchars($patient['email'] ?? ''); ?></span>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary sensitive-toggle ms-1" aria-label="Show email">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </span>
+                            </dd>
+                            <dt class="col-5">Birthdate</dt><dd class="col-7"><?php echo $patient['birthdate'] ? formatDate($patient['birthdate']) : '-'; ?></dd>
+                            <?php if (!empty($patient['gender'])): ?>
+                                <dt class="col-5">Gender</dt><dd class="col-7"><?php echo htmlspecialchars($patient['gender']); ?></dd>
+                            <?php endif; ?>
+                            <?php if (!empty($patient['address'])): ?>
+                                <dt class="col-5">Address</dt><dd class="col-7"><?php echo nl2br(htmlspecialchars($patient['address'])); ?></dd>
+                            <?php endif; ?>
+                            <dt class="col-5">Registered</dt><dd class="col-7"><?php echo htmlspecialchars(formatDateTimeUtcToApp($patient['created_at'] ?? '')); ?></dd>
+                            <dt class="col-5">Allergies</dt><dd class="col-7"><?php echo htmlspecialchars($patient['allergies'] ?: 'None recorded'); ?></dd>
+                            <?php if (!empty($patient['medical_history'])): ?>
+                                <dt class="col-5">Medical history</dt><dd class="col-7"><?php echo nl2br(htmlspecialchars($patient['medical_history'])); ?></dd>
+                            <?php endif; ?>
+                        </dl>
                     </div>
                 </div>
             </div>
 
-            <div class="col-md-8">
-                <div class="card denthub-card-rounded shadow-sm">
-                    <div class="view-patient-tab-green">
-                        <h5 class="mb-0">Appointment History</h5>
+            <div class="col-lg-8">
+                <div class="card mb-4">
+                    <div class="card-header"><h5 class="mb-0">Appointments</h5></div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead><tr><th>Reference</th><th>Schedule</th><th>Service</th><th>Dentist</th><th>Status</th><th></th></tr></thead>
+                                <tbody>
+                                <?php if (!$appointments): ?>
+                                    <tr><td colspan="6" class="text-center text-muted py-4">No appointments found.</td></tr>
+                                <?php endif; ?>
+                                <?php foreach ($appointments as $apt): ?>
+                                    <tr>
+                                        <td><code><?php echo htmlspecialchars($apt['appointment_number']); ?></code></td>
+                                        <td class="text-nowrap"><?php echo formatDate($apt['appointment_date']); ?><span class="d-block small text-muted"><?php echo formatTime($apt['appointment_time']); ?></span></td>
+                                        <td><?php echo htmlspecialchars($apt['service_name']); ?></td>
+                                        <td><?php echo htmlspecialchars($apt['dentist_name'] ?: 'Not assigned'); ?></td>
+                                        <td><span class="badge bg-<?php echo getStatusBadge($apt['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $apt['status'])); ?></span></td>
+                                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="view-appointment.php?id=<?php echo (int)$apt['appointment_id']; ?>">View</a></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h5 class="mb-0">Treatment records</h5></div>
                     <div class="card-body">
-                        <?php if ($appointments->num_rows > 0): ?>
-                            <div class="table-responsive">
-                                <table class="table table-hover">
-                                    <thead>
-                                        <tr>
-                                            <th>Reference #</th>
-                                            <th>Service</th>
-                                            <th>Date</th>
-                                            <th>Time</th>
-                                            <th>Dentist</th>
-                                            <th>Status</th>
-                                            <th>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <?php while ($apt = $appointments->fetch_assoc()): ?>
-                                            <tr>
-                                                <td><code><?php echo htmlspecialchars($apt['appointment_number']); ?></code></td>
-                                                <td><?php echo htmlspecialchars($apt['service_name']); ?></td>
-                                                <td><?php echo formatDate($apt['appointment_date']); ?></td>
-                                                <td><?php echo formatTime($apt['appointment_time']); ?></td>
-                                                <td><?php echo $apt['dentist_name'] ? htmlspecialchars($apt['dentist_name']) : 'TBA'; ?></td>
-                                                <td>
-                                                    <span class="badge bg-<?php echo getStatusBadge($apt['status']); ?>">
-                                                        <?php echo ucfirst($apt['status']); ?>
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <a href="view-appointment.php?id=<?php echo $apt['appointment_id']; ?>" class="btn btn-sm btn-outline-primary">
-                                                        View
-                                                    </a>
-                                                </td>
-                                            </tr>
-                                        <?php endwhile; ?>
-                                    </tbody>
-                                </table>
-                            </div>
-                        <?php else: ?>
-                            <p class="text-muted text-center">No appointment history.</p>
+                        <?php if (!$records): ?>
+                            <p class="text-muted mb-0">No treatment records found.</p>
                         <?php endif; ?>
+                        <?php foreach ($records as $record): ?>
+                            <?php $images = $imagesByRecord[(int)$record['record_id']] ?? []; ?>
+                            <article class="dh-tr-record">
+                                <header class="dh-tr-record-head">
+                                    <div>
+                                        <strong><?php echo htmlspecialchars($record['service_name']); ?></strong>
+                                        <span class="text-muted small d-block"><?php echo htmlspecialchars(formatDateTimeUtcToApp($record['created_at'])); ?> · <?php echo htmlspecialchars(treatmentCreatorLabel($record)); ?></span>
+                                    </div>
+                                    <?php if (!empty($record['follow_up_date'])): ?>
+                                        <span class="badge bg-info text-dark">Follow-up <?php echo formatDate($record['follow_up_date']); ?></span>
+                                    <?php endif; ?>
+                                </header>
+                                <p class="dh-tr-details"><?php echo nl2br(htmlspecialchars($record['treatment_details'])); ?></p>
+                                <?php if (!empty($record['notes'])): ?><p class="dh-tr-notes"><strong>Notes:</strong> <?php echo nl2br(htmlspecialchars($record['notes'])); ?></p><?php endif; ?>
+                                <?php echo treatmentMediaGallery($images, false, (string)$record['service_name']); ?>
+                            </article>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>
@@ -165,6 +193,7 @@ $appointments = $stmt->get_result();
     </div>
     </main>
 
+    <?php echo treatmentMediaAssets(false); ?>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         document.addEventListener('click', function (e) {
@@ -183,6 +212,7 @@ $appointments = $stmt->get_result();
                     icon.classList.remove('bi-eye-slash');
                     icon.classList.add('bi-eye');
                 }
+                btn.setAttribute('aria-label', 'Show value');
             } else {
                 if (full) full.classList.remove('d-none');
                 if (masked) masked.classList.add('d-none');
@@ -190,9 +220,9 @@ $appointments = $stmt->get_result();
                     icon.classList.remove('bi-eye');
                     icon.classList.add('bi-eye-slash');
                 }
+                btn.setAttribute('aria-label', 'Hide value');
             }
         });
     </script>
 </body>
 </html>
-

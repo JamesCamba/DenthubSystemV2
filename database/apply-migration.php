@@ -255,6 +255,15 @@ SQL,
              WHERE conrelid = to_regclass('public.users')
                AND contype = 'c'
                AND pg_get_constraintdef(oid) ILIKE '%''receptionist''%')",
+        'active appointments require an assigned dentist' => "SELECT EXISTS (
+             SELECT 1 FROM pg_constraint
+             WHERE conrelid = to_regclass('public.appointments')
+               AND contype = 'c'
+               AND conname = 'appointments_active_requires_dentist'
+               AND convalidated = TRUE
+               AND pg_get_constraintdef(oid) ILIKE '%dentist_id IS NOT NULL%'
+               AND pg_get_constraintdef(oid) ILIKE '%pending%'
+               AND pg_get_constraintdef(oid) ILIKE '%confirmed%')",
     ];
 }
 

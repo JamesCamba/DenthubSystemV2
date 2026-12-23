@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     $new_status = (string)($_POST['status'] ?? '');
     $notes = array_key_exists('notes', $_POST) ? sanitize((string)$_POST['notes']) : null;
 
-    $checkStmt = $db->prepare('SELECT appointment_id, status, appointment_date FROM appointments WHERE appointment_id = ? AND branch_id = ?');
+    $checkStmt = $db->prepare('SELECT appointment_id, status, appointment_date, appointment_time FROM appointments WHERE appointment_id = ? AND branch_id = ?');
     $checkStmt->bind_param('ii', $appointment_id, $branchId);
     $checkStmt->execute();
     $target = $checkStmt->get_result()->fetch_assoc();
@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
         if ($new_status === $target['status']) {
             $unchanged = true;
         } else {
-            $allowed = array_keys(getAvailableStatusOptions($target['status'], $target['appointment_date']));
+            $allowed = array_keys(getAvailableStatusOptions($target['status'], $target['appointment_date'], $target['appointment_time'] ?? null));
             if (in_array($new_status, $allowed, true)) {
                 $updated = updateAppointmentStatus($appointment_id, $new_status, $notes, $_SESSION['user_id'] ?? null);
             }
@@ -235,7 +235,7 @@ $footerHtml = dhListingPagination($page, $totalPages, $total, $returnQuery, 'pag
                         <?php endif; ?>
                         <?php foreach ($rows as $row): ?>
                             <?php
-                            $statusOptions = getAvailableStatusOptions($row['status'], $row['appointment_date']);
+                            $statusOptions = getAvailableStatusOptions($row['status'], $row['appointment_date'], $row['appointment_time'] ?? null);
                             $isLocked = in_array($row['status'], ['completed', 'cancelled', 'no_show'], true) || count($statusOptions) <= 1;
                             ?>
                             <tr>
@@ -246,7 +246,7 @@ $footerHtml = dhListingPagination($page, $totalPages, $total, $returnQuery, 'pag
                                 </td>
                                 <td class="text-nowrap"><?php echo formatDate($row['appointment_date']); ?><span class="d-block small text-muted"><?php echo formatTime($row['appointment_time']); ?></span></td>
                                 <td><?php echo htmlspecialchars($row['service_name']); ?></td>
-                                <td><?php echo htmlspecialchars($row['dentist_name'] ?: 'Any'); ?></td>
+                                <td><?php echo htmlspecialchars($row['dentist_name'] ?: 'Not assigned'); ?></td>
                                 <td>
                                     <?php if ($isLocked): ?>
                                         <span class="badge bg-<?php echo getStatusBadge($row['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?></span>

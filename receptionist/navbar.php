@@ -36,6 +36,7 @@ $current = basename($_SERVER['PHP_SELF']);
             <div class="sidebar-group">
                 <span class="sidebar-group-label">Front desk</span>
                 <a class="nav-link <?php echo in_array($current, ['appointments.php', 'view-appointment.php'], true) ? 'active' : ''; ?>" href="appointments.php"><i class="bi bi-calendar-check"></i> Appointments</a>
+                <a class="nav-link <?php echo $current === 'add-appointment.php' ? 'active' : ''; ?>" href="../admin/add-appointment.php"><i class="bi bi-plus-circle"></i> Add Appointment</a>
                 <a class="nav-link <?php echo $current === 'calendar.php' ? 'active' : ''; ?>" href="calendar.php"><i class="bi bi-calendar3"></i> Calendar</a>
                 <a class="nav-link <?php echo in_array($current, ['patients.php', 'view-patient.php'], true) ? 'active' : ''; ?>" href="patients.php"><i class="bi bi-people"></i> Patients</a>
             </div>
@@ -71,6 +72,7 @@ $current = basename($_SERVER['PHP_SELF']);
         <div class="sidebar-group">
             <span class="sidebar-group-label">Front desk</span>
             <a class="nav-link <?php echo in_array($current, ['appointments.php', 'view-appointment.php'], true) ? 'active' : ''; ?>" href="appointments.php"><i class="bi bi-calendar-check"></i> Appointments</a>
+            <a class="nav-link <?php echo $current === 'add-appointment.php' ? 'active' : ''; ?>" href="../admin/add-appointment.php"><i class="bi bi-plus-circle"></i> Add Appointment</a>
             <a class="nav-link <?php echo $current === 'calendar.php' ? 'active' : ''; ?>" href="calendar.php"><i class="bi bi-calendar3"></i> Calendar</a>
             <a class="nav-link <?php echo in_array($current, ['patients.php', 'view-patient.php'], true) ? 'active' : ''; ?>" href="patients.php"><i class="bi bi-people"></i> Patients</a>
         </div>

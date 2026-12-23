@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/booking-rules.php';
 
 header('Content-Type: application/json');
 
@@ -18,8 +19,9 @@ session_write_close();
 $role = $_GET['role'] ?? '';
 $branch_id = isset($_GET['branch_id']) ? (int)$_GET['branch_id'] : 0;
 
-$today = date('Y-m-d');
-$tomorrow = date('Y-m-d', strtotime('+1 day'));
+$now = bookingNow();
+$today = $now->format('Y-m-d');
+$tomorrow = $now->modify('+1 day')->format('Y-m-d');
 
 try {
     $db = getDB();
@@ -96,4 +98,3 @@ try {
     error_log('get-slot-summary error: ' . $e->getMessage());
     echo json_encode(['success' => false, 'message' => 'Server error']);
 }
-

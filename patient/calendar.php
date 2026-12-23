@@ -6,8 +6,11 @@ require_once '../includes/config.php';
 require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/booking-rules.php';
 
 requirePatientLogin();
+
+$todayManila = bookingNow()->format('Y-m-d');
 
 $db = getDB();
 
@@ -121,6 +124,13 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
     <script>
         let currentYear = <?php echo (int)$year; ?>;
         let currentMonth = <?php echo (int)$month; ?>;
+        // Today comes from the server in Asia/Manila, never from browser UTC.
+        const TODAY_MANILA = '<?php echo htmlspecialchars($todayManila, ENT_QUOTES, 'UTF-8'); ?>';
+        const TODAY_PARTS = TODAY_MANILA.split('-').map(Number);
+        function maxBookableMonth() {
+            const maxDate = new Date(TODAY_PARTS[0], TODAY_PARTS[1] - 1 + 6, 1);
+            return { year: maxDate.getFullYear(), month: maxDate.getMonth() + 1 };
+        }
         // Calendar bounds: from Feb 2026 up to 6 months ahead of today
         const minYear = 2026;
         const minMonth = 2; // February
@@ -129,13 +139,10 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
                 currentYear = minYear;
                 currentMonth = minMonth;
             }
-            const today = new Date();
-            const maxDate = new Date(today.getFullYear(), today.getMonth() + 6, 1);
-            const maxYear = maxDate.getFullYear();
-            const maxMonth = maxDate.getMonth() + 1;
-            if (currentYear > maxYear || (currentYear === maxYear && currentMonth > maxMonth)) {
-                currentYear = maxYear;
-                currentMonth = maxMonth;
+            const max = maxBookableMonth();
+            if (currentYear > max.year || (currentYear === max.year && currentMonth > max.month)) {
+                currentYear = max.year;
+                currentMonth = max.month;
             }
         })();
 
@@ -182,8 +189,7 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
             const monthLabel = new Date(year, month - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
             document.getElementById('monthLabel').textContent = monthLabel;
 
-            const today = new Date();
-            const todayStr = today.toISOString().slice(0, 10);
+            const todayStr = TODAY_MANILA;
 
             let day = 1;
             for (let week = 0; week < 6; week++) {
@@ -196,7 +202,7 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
                     } else {
                         const dateStr = `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
                         const info = dayMap[dateStr] || { slots: 0, blocked: false };
-                        const isPastDate = dateStr <= todayStr;
+                        const isPastDate = dateStr < todayStr;
                         let cls = '';
                         if (isPastDate) {
                             cls = 'cal-day-blocked';
@@ -289,17 +295,14 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
             loadCalendar();
         });
         document.getElementById('nextMonthBtn').addEventListener('click', () => {
-            const today = new Date();
-            const maxDate = new Date(today.getFullYear(), today.getMonth() + 6, 1);
-            const maxYear = maxDate.getFullYear();
-            const maxMonth = maxDate.getMonth() + 1;
+            const max = maxBookableMonth();
             let y = currentYear;
             let m = currentMonth + 1;
             if (m > 12) {
                 m = 1;
                 y++;
             }
-            if (y > maxYear || (y === maxYear && m > maxMonth)) {
+            if (y > max.year || (y === max.year && m > max.month)) {
                 return;
             }
             currentYear = y;

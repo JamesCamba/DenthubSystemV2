@@ -7,6 +7,7 @@ require_once '../includes/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
 require_once '../includes/notifications.php';
+require_once '../includes/booking-rules.php';
 require_once '../includes/treatment-records.php';
 
 requirePatientLogin();
@@ -31,6 +32,8 @@ if (!$appointment) {
     exit;
 }
 
+$reschedule_error = '';
+
 // Handle reschedule (patient)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
     if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
@@ -38,15 +41,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
     } else {
         $new_date = sanitize($_POST['reschedule_date'] ?? '');
         $new_time = sanitize($_POST['reschedule_time'] ?? '');
-        $is_reschedulable = in_array($appointment['status'], ['pending', 'confirmed']);
+        $is_reschedulable = in_array($appointment['status'], ['pending', 'confirmed'], true);
 
         if ($is_reschedulable && $new_date && $new_time) {
-            if (rescheduleAppointment($appointment_id, $new_date, $new_time, null)) {
+            $options = [
+                'expected_date' => sanitize($_POST['original_date'] ?? ''),
+                'expected_time' => sanitize($_POST['original_time'] ?? ''),
+                'expected_status' => sanitize($_POST['original_status'] ?? ''),
+                'enforce_patient_window' => true,
+            ];
+            if (rescheduleAppointment($appointment_id, $new_date, $new_time, null, $options)) {
                 header('Location: view-appointment.php?id=' . $appointment_id . '&rescheduled=1');
                 exit;
             }
+            $reschedule_error = rescheduleAppointmentLastError() ?: 'Failed to reschedule. Please ensure the slot is available.';
+        } else {
+            $reschedule_error = 'Failed to reschedule. Please ensure the slot is available.';
         }
-        $reschedule_error = 'Failed to reschedule. Please ensure the slot is available.';
     }
 }
 ?>
@@ -130,12 +141,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
                         ?>
                         <hr>
                         <h6 class="mb-2">Reschedule Appointment</h6>
+                        <?php if (empty($appointment['dentist_id'])): ?>
+                            <div class="alert alert-warning">
+                                This appointment has no assigned dentist. An admin must assign a dentist before it can be rescheduled.
+                            </div>
+                        <?php else: ?>
                         <form method="POST" action="" id="rescheduleForm" class="row g-2 align-items-end mb-3">
                             <?php echo csrfField(); ?>
                             <input type="hidden" name="reschedule" value="1">
+                            <input type="hidden" name="original_date" value="<?php echo htmlspecialchars((string)$appointment['appointment_date']); ?>">
+                            <input type="hidden" name="original_time" value="<?php echo htmlspecialchars((string)$appointment['appointment_time']); ?>">
+                            <input type="hidden" name="original_status" value="<?php echo htmlspecialchars((string)$appointment['status']); ?>">
                             <div class="col-auto">
                                 <label class="form-label small mb-0">New Date</label>
-                                <input type="date" class="form-control form-control-sm" name="reschedule_date" id="reschedule_date" required min="<?php echo date('Y-m-d'); ?>">
+                                <input type="date" class="form-control form-control-sm" name="reschedule_date" id="reschedule_date" required min="<?php echo bookingNow()->format('Y-m-d'); ?>" max="<?php echo bookingNow()->modify('+6 months')->format('Y-m-d'); ?>">
                             </div>
                             <div class="col-auto">
                                 <label class="form-label small mb-0">New Time</label>
@@ -147,6 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
                                 <button type="submit" class="btn btn-warning btn-sm">Reschedule</button>
                             </div>
                         </form>
+                        <?php endif; ?>
                         <?php endif; ?>
 
                         <hr>
@@ -180,12 +200,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
             var appointmentId = <?php echo (int)$appointment_id; ?>;
             var dentistId = <?php echo !empty($appointment['dentist_id']) ? (int)$appointment['dentist_id'] : 'null'; ?>;
             var branchId = <?php echo (int)($appointment['branch_id'] ?? 1); ?>;
+            var serviceId = <?php echo (int)($appointment['service_id'] ?? 0); ?>;
             rescheduleDate.addEventListener('change', function() {
                 var date = this.value;
                 rescheduleTime.innerHTML = '<option value="">Loading...</option>';
                 if (!date) { rescheduleTime.innerHTML = '<option value="">Select time...</option>'; return; }
-                var url = '../api/get-available-slots.php?date=' + encodeURIComponent(date) + '&branch_id=' + branchId + '&exclude_appointment_id=' + appointmentId;
-                if (dentistId) url += '&dentist_id=' + dentistId;
+                if (!dentistId) {
+                    rescheduleTime.innerHTML = '<option value="">No dentist assigned</option>';
+                    return;
+                }
+                var url = '../api/get-available-slots.php?date=' + encodeURIComponent(date) + '&branch_id=' + branchId + '&dentist_id=' + dentistId + '&exclude_appointment_id=' + appointmentId;
+                if (serviceId) url += '&service_id=' + serviceId;
                 fetch(url).then(function(r) { return r.json(); }).then(function(data) {
                     rescheduleTime.innerHTML = '<option value="">Select time...</option>';
                     if (data.success && data.slots) {

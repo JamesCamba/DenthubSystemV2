@@ -2,11 +2,13 @@
 /**
  * API: Detailed slots for a given day, grouped by dentist.
  * Params: branch_id, date, role, optional dentist_id
+ * Duration-aware conflicts and exact 1-hour filtering for today.
  */
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/booking-rules.php';
 
 header('Content-Type: application/json');
 
@@ -52,6 +54,21 @@ try {
         requireLogin();
     }
 
+    $now = bookingNow();
+    $today = $now->format('Y-m-d');
+    $cutoffTime = bookingEarliestMoment($now)->format('H:i:s');
+
+    if ($date < $today) {
+        echo json_encode([
+            'success' => true,
+            'date' => $date,
+            'branch_id' => $branch_id,
+            'blocked' => false,
+            'dentists' => [],
+        ]);
+        exit;
+    }
+
     if (isDateBlocked($date, $branch_id)) {
         echo json_encode([
             'success' => true,
@@ -67,7 +84,6 @@ try {
     // Resolve clinic operating hours once (with PHP fallback defaults).
     [$open_time, $close_time] = getClinicOperatingHours($branch_id);
 
-    // Build slots per dentist using the hierarchical schedule logic.
     $sql = "
         WITH active_dentists AS (
             SELECT d.dentist_id, u.full_name
@@ -121,26 +137,36 @@ try {
          AND ts.slot_time >= w.start_time
          AND ts.slot_time <  w.end_time
         WHERE w.start_time < w.end_time
+          AND (?::date > ?::date OR ts.slot_time >= ?::time)
           AND NOT EXISTS (
                 SELECT 1
                 FROM appointments a
-                WHERE a.appointment_date = ?
-                  AND a.appointment_time = ts.slot_time
-                  AND a.branch_id = ?
-                  AND a.status IN ('pending', 'confirmed')
+                WHERE a.status IN ('pending', 'confirmed')
                   AND a.dentist_id = w.dentist_id
+                  AND tsrange(
+                        a.appointment_date + a.appointment_time,
+                        a.appointment_date + a.appointment_time
+                            + make_interval(mins => GREATEST(COALESCE(a.duration_minutes, 30), 1)),
+                        '[)')
+                      && tsrange(
+                        ?::date + ts.slot_time,
+                        ?::date + ts.slot_time + make_interval(mins => 30),
+                        '[)')
           )
         ORDER BY w.full_name, ts.slot_time
     ";
 
-    $params[] = $open_time;   // for GREATEST(open_time, '10:00')
-    $params[] = $close_time;  // for LEAST(close_time, '18:00')
+    $params[] = $open_time;
+    $params[] = $close_time;
     $params[] = $date;
     $params[] = $branch_id;
     $params[] = $date;
     $params[] = $date;
-    $params[] = $branch_id;
-    $types   .= "sssissi";
+    $params[] = $today;
+    $params[] = $cutoffTime;
+    $params[] = $date;
+    $params[] = $date;
+    $types   = "i" . ($dentist_id_filter !== null ? "i" : "") . "sssissssss";
 
     $stmt = $db->prepare($sql);
     $stmt->bind_param($types, ...$params);
@@ -149,6 +175,11 @@ try {
 
     $byDentist = [];
     while ($row = $res->fetch_assoc()) {
+        $time = $row['slot_time'];
+        $normalized = normalizeBookingTime($time);
+        if ($normalized === null || bookingLeadTimeError($date, $normalized) !== null) {
+            continue;
+        }
         $did = (int)$row['dentist_id'];
         if (!isset($byDentist[$did])) {
             $byDentist[$did] = [
@@ -157,23 +188,24 @@ try {
                 'slots' => [],
             ];
         }
-        $time = $row['slot_time'];
-        $display = formatTime($time);
         $byDentist[$did]['slots'][] = [
             'time' => $time,
-            'display' => $display,
+            'display' => formatTime($time),
         ];
     }
+
+    $byDentist = array_values(array_filter($byDentist, function ($entry) {
+        return !empty($entry['slots']);
+    }));
 
     echo json_encode([
         'success' => true,
         'date' => $date,
         'branch_id' => $branch_id,
         'blocked' => false,
-        'dentists' => array_values($byDentist),
+        'dentists' => $byDentist,
     ]);
 } catch (Throwable $e) {
     error_log('get-day-slots error: ' . $e->getMessage());
     echo json_encode(['success' => false, 'message' => 'Server error']);
 }
-

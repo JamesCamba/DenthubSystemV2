@@ -10,8 +10,10 @@ require_once '../includes/auth.php';
 require_once '../includes/notifications.php';
 require_once '../includes/treatment-record-actions.php';
 require_once '../includes/appointment-detail-shared.php';
+require_once '../includes/booking-rules.php';
 
 requireRole(['admin', 'staff']);
+$isAdmin = hasRole('admin');
 
 $appointment_id = intval($_GET['id'] ?? 0);
 $db = getDB();
@@ -35,6 +37,24 @@ if (!$appointment) {
 
 $status_error = '';
 $reschedule_error = '';
+$assign_error = '';
+
+// Admin-only process to assign a dentist to an existing unassigned active appointment.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['assign_dentist'])) {
+    if (!$isAdmin) {
+        $assign_error = 'Only an admin can assign a dentist.';
+    } elseif (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $assign_error = 'Security check failed. Please refresh the page and try again.';
+    } else {
+        $assignDentistId = (int)($_POST['assign_dentist_id'] ?? 0);
+        $assigned = assignDentistToAppointment($appointment_id, $assignDentistId, $_SESSION['user_id'] ?? null);
+        if ($assigned['ok']) {
+            header('Location: view-appointment.php?id=' . $appointment_id . '&assigned=1');
+            exit;
+        }
+        $assign_error = $assigned['error'] ?: 'The dentist could not be assigned. Please try again.';
+    }
+}
 
 // Handle status update (use centralized function so confirmation/cancellation emails are sent)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
@@ -48,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
             header('Location: view-appointment.php?id=' . $appointment_id . '&unchanged=1');
             exit;
         }
-        $allowed_statuses = array_keys(getAvailableStatusOptions($current_status, $appointment['appointment_date']));
+        $allowed_statuses = array_keys(getAvailableStatusOptions($current_status, $appointment['appointment_date'], $appointment['appointment_time'] ?? null));
         if (in_array($status, $allowed_statuses, true) && updateAppointmentStatus($appointment_id, $status, $notes, $_SESSION['user_id'] ?? null)) {
             header('Location: view-appointment.php?id=' . $appointment_id . '&updated=1');
             exit;
@@ -67,12 +87,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reschedule'])) {
         $is_reschedulable = in_array($appointment['status'], ['pending', 'confirmed'], true);
 
         if ($is_reschedulable && $new_date && $new_time) {
-            if (rescheduleAppointment($appointment_id, $new_date, $new_time, $_SESSION['user_id'] ?? null)) {
+            $options = [
+                'expected_date' => sanitize($_POST['original_date'] ?? ''),
+                'expected_time' => sanitize($_POST['original_time'] ?? ''),
+                'expected_status' => sanitize($_POST['original_status'] ?? ''),
+            ];
+            if (rescheduleAppointment($appointment_id, $new_date, $new_time, $_SESSION['user_id'] ?? null, $options)) {
                 header('Location: view-appointment.php?id=' . $appointment_id . '&rescheduled=1');
                 exit;
             }
+            $reschedule_error = rescheduleAppointmentLastError() ?: 'Failed to reschedule. Please ensure the slot is available.';
+        } else {
+            $reschedule_error = 'Failed to reschedule. Please ensure the slot is available.';
         }
-        $reschedule_error = 'Failed to reschedule. Please ensure the slot is available.';
+    }
+}
+
+$assignDentists = [];
+if ($isAdmin && in_array($appointment['status'], ['pending', 'confirmed'], true) && empty($appointment['dentist_id'])) {
+    $assignList = getDentists(true, (int)$appointment['service_id'], (int)$appointment['branch_id']);
+    while ($d = $assignList->fetch_assoc()) {
+        $assignDentists[] = $d;
     }
 }
 
@@ -131,6 +166,47 @@ $recordPatientView = false;
             <div class="alert alert-danger alert-dismissible fade show">
                 <?php echo htmlspecialchars($reschedule_error); ?>
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
+        <?php if (isset($_GET['assigned'])): ?>
+            <div class="alert alert-success alert-dismissible fade show">
+                Dentist assigned to the appointment successfully.
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
+        <?php if ($assign_error !== ''): ?>
+            <div class="alert alert-danger alert-dismissible fade show">
+                <?php echo htmlspecialchars($assign_error); ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($isAdmin && in_array($appointment['status'], ['pending', 'confirmed'], true) && empty($appointment['dentist_id'])): ?>
+            <div class="card mb-4">
+                <div class="card-header"><h5 class="mb-0">Assign a Dentist</h5></div>
+                <div class="card-body">
+                    <p class="text-muted">This active appointment has no assigned dentist. Assign a qualified dentist so it can be managed and rescheduled.</p>
+                    <?php if (!$assignDentists): ?>
+                        <div class="alert alert-warning mb-0">No active dentists are qualified for this service at this branch.</div>
+                    <?php else: ?>
+                        <form method="POST" action="" class="row g-2 align-items-end">
+                            <?php echo csrfField(); ?>
+                            <input type="hidden" name="assign_dentist" value="1">
+                            <div class="col-md-8">
+                                <label class="form-label" for="assign_dentist_id">Dentist <span class="text-danger">*</span></label>
+                                <select class="form-select" name="assign_dentist_id" id="assign_dentist_id" required>
+                                    <option value="">Select dentist...</option>
+                                    <?php foreach ($assignDentists as $d): ?>
+                                        <option value="<?php echo (int)$d['dentist_id']; ?>"><?php echo htmlspecialchars($d['full_name']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <button type="submit" class="btn btn-primary">Assign Dentist</button>
+                            </div>
+                        </form>
+                    <?php endif; ?>
+                </div>
             </div>
         <?php endif; ?>
 

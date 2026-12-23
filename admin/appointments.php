@@ -13,8 +13,6 @@ requireRole(['admin', 'staff']);
 
 $db = getDB();
 
-// Auto-update overdue appointments to no_show for consistency
-autoUpdateOverdueAppointments();
 
 $adminFilterQuery = function (): array {
     $query = [];
@@ -263,7 +261,7 @@ $footerHtml = dhListingPagination($page, $total_pages, $total_rows, $paginationQ
                             <?php if ($appointments->num_rows > 0): ?>
                                 <?php while ($apt = $appointments->fetch_assoc()): ?>
                                     <?php
-                                    $statusOptions = getAvailableStatusOptions($apt['status'], $apt['appointment_date']);
+                                    $statusOptions = getAvailableStatusOptions($apt['status'], $apt['appointment_date'], $apt['appointment_time'] ?? null);
                                     $isLocked = in_array($apt['status'], ['completed', 'cancelled', 'no_show'], true) || count($statusOptions) <= 1;
                                     ?>
                                     <tr>
@@ -277,7 +275,7 @@ $footerHtml = dhListingPagination($page, $total_pages, $total_rows, $paginationQ
                                             <span class="d-block small text-muted"><?php echo formatTime($apt['appointment_time']); ?></span>
                                         </td>
                                         <td><?php echo htmlspecialchars($apt['service_name']); ?></td>
-                                        <td><?php echo $apt['dentist_name'] ? htmlspecialchars($apt['dentist_name']) : 'Any'; ?></td>
+                                        <td><?php echo $apt['dentist_name'] ? htmlspecialchars($apt['dentist_name']) : 'Not assigned'; ?></td>
                                         <td>
                                             <?php if ($isLocked): ?>
                                                 <span class="badge bg-<?php echo getStatusBadge($apt['status']); ?>">
