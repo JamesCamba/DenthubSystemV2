@@ -11,20 +11,25 @@ requireRole('dentist');
 
 $db = getDB();
 
-// Load branches
-$branches = [];
-$res = $db->query("SELECT branch_id, branch_name FROM branches WHERE is_active = TRUE ORDER BY branch_name");
-while ($row = $res->fetch_assoc()) {
-    $branches[] = $row;
-}
-
-// Dentist info (for display)
+// Dentist info and assigned branch (the only branch this page may use)
 $stmt = $db->prepare("SELECT d.dentist_id, d.branch_id, u.full_name FROM dentists d JOIN users u ON d.user_id = u.user_id WHERE d.user_id = ?");
 $stmt->bind_param("i", $_SESSION['user_id']);
 $stmt->execute();
 $dentist = $stmt->get_result()->fetch_assoc();
 if (!$dentist) {
     die('Dentist record not found.');
+}
+$assignedBranchId = (int)$dentist['branch_id'];
+if ($assignedBranchId <= 0) {
+    die('No branch is assigned to this dentist account.');
+}
+$assignedBranchName = 'Assigned branch';
+$branchStmt = $db->prepare("SELECT branch_name FROM branches WHERE branch_id = ?");
+$branchStmt->bind_param("i", $assignedBranchId);
+$branchStmt->execute();
+$branchRow = $branchStmt->get_result()->fetch_assoc();
+if ($branchRow) {
+    $assignedBranchName = (string)$branchRow['branch_name'];
 }
 
 $year = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
@@ -70,14 +75,8 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
 
             <div class="row g-3 mb-3 align-items-end">
                 <div class="col-md-4">
-                    <label class="form-label">Branch for selected date</label>
-                    <select class="form-select" id="scheduleBranch">
-                        <?php foreach ($branches as $b): ?>
-                            <option value="<?php echo (int)$b['branch_id']; ?>" <?php echo ((int)$b['branch_id'] === (int)$dentist['branch_id']) ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars($b['branch_name']); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <label class="form-label">Assigned branch</label>
+                    <input type="text" class="form-control" value="<?php echo htmlspecialchars($assignedBranchName); ?>" readonly aria-readonly="true">
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Month</label>
@@ -127,13 +126,7 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Branch</label>
-                                    <select class="form-select" id="formBranch">
-                                        <?php foreach ($branches as $b): ?>
-                                            <option value="<?php echo (int)$b['branch_id']; ?>">
-                                                <?php echo htmlspecialchars($b['branch_name']); ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
+                                    <input type="text" class="form-control" value="<?php echo htmlspecialchars($assignedBranchName); ?>" readonly aria-readonly="true">
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Start Time</label>
@@ -175,9 +168,10 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
             }
         })();
 
+        const ASSIGNED_BRANCH_ID = <?php echo (int)$assignedBranchId; ?>;
+
         function getBranchId() {
-            const sel = document.getElementById('scheduleBranch');
-            return sel ? parseInt(sel.value || '0', 10) || 0 : 0;
+            return ASSIGNED_BRANCH_ID;
         }
 
         function buildTimeOptions() {
@@ -286,13 +280,7 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
         function selectDate(dateStr) {
             document.getElementById('selectedDate').value = dateStr;
             document.getElementById('selectedDateDisplay').value = dateStr;
-            // Default branch in form to current selection
-            document.getElementById('formBranch').value = String(getBranchId());
         }
-
-        document.getElementById('scheduleBranch').addEventListener('change', () => {
-            loadCalendar();
-        });
         document.getElementById('prevMonthBtn').addEventListener('click', () => {
             let y = currentYear;
             let m = currentMonth - 1;
@@ -333,7 +321,7 @@ $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
             msg.className = 'mt-3 small';
 
             const date = document.getElementById('selectedDate').value;
-            const branchId = document.getElementById('formBranch').value;
+            const branchId = String(getBranchId());
             const start = document.getElementById('formStart').value;
             const end = document.getElementById('formEnd').value;
 

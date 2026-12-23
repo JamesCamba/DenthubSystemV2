@@ -13,7 +13,8 @@ if (!function_exists('dhListingPagination')) {
         array $query = [],
         string $pageParam = 'page',
         string $id = '',
-        string $unit = 'items'
+        string $unit = 'items',
+        string $wrapperClass = 'card-footer'
     ): string {
         $page = max(1, $page);
         $totalPages = max(1, $totalPages);
@@ -31,7 +32,7 @@ if (!function_exists('dhListingPagination')) {
 
         $idAttr = $id !== '' ? ' id="' . htmlspecialchars($id, ENT_QUOTES, 'UTF-8') . '"' : '';
 
-        $html = '<div class="card-footer dh-list-footer d-flex flex-wrap justify-content-between align-items-center gap-2"' . $idAttr . '>';
+        $html = '<div class="' . htmlspecialchars($wrapperClass, ENT_QUOTES, 'UTF-8') . ' dh-list-footer d-flex flex-wrap justify-content-between align-items-center gap-2"' . $idAttr . '>';
         $html .= '<span class="small text-muted">Page ' . $page . ' of ' . $totalPages . ' · ' . $total . ' ' . htmlspecialchars($unit) . '</span>';
         $html .= '<div class="d-flex gap-2">';
         if ($page <= 1) {

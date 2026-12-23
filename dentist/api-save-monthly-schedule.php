@@ -2,7 +2,9 @@
 /**
  * API: Save or update a single doctor's monthly schedule entry for a specific date.
  * Method: POST
- * Params: date (Y-m-d), branch_id, start_time (HH:MM), end_time (HH:MM)
+ * Params: date (Y-m-d), start_time (HH:MM), end_time (HH:MM)
+ * The branch is always the logged-in dentist's assigned branch; branch_id is
+ * optional and must match it when sent.
  */
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/database.php';
@@ -19,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $date = $_POST['date'] ?? '';
-$branch_id = isset($_POST['branch_id']) ? (int)$_POST['branch_id'] : 0;
+$posted_branch_id = isset($_POST['branch_id']) ? (int)$_POST['branch_id'] : 0;
 $start_time = $_POST['start_time'] ?? '';
 $end_time = $_POST['end_time'] ?? '';
 
@@ -37,11 +39,6 @@ if ($date < $today) {
 $maxDate = (new DateTimeImmutable('first day of this month'))->modify('+3 months')->modify('last day of this month')->format('Y-m-d');
 if ($date > $maxDate) {
     echo json_encode(['success' => false, 'message' => 'You can only plan up to 3 months ahead.']);
-    exit;
-}
-
-if ($branch_id <= 0) {
-    echo json_encode(['success' => false, 'message' => 'Branch is required']);
     exit;
 }
 
@@ -83,10 +80,17 @@ if (!$dent) {
     exit;
 }
 $dentist_id = (int)$dent['dentist_id'];
-if ((int)$dent['branch_id'] !== $branch_id) {
-    echo json_encode(['success' => false, 'message' => 'You are not assigned to this branch.']);
+$assigned_branch_id = (int)$dent['branch_id'];
+if ($assigned_branch_id <= 0) {
+    echo json_encode(['success' => false, 'message' => 'No branch is assigned to your account.']);
     exit;
 }
+if ($posted_branch_id > 0 && $posted_branch_id !== $assigned_branch_id) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'You can only manage the schedule of your assigned branch.']);
+    exit;
+}
+$branch_id = $assigned_branch_id;
 
 // Enforce clinic operating hours
 [$open_time, $close_time] = getClinicOperatingHours($branch_id);

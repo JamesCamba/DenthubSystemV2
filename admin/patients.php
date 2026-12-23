@@ -64,7 +64,7 @@ while ($row = $res->fetch_assoc()) {
 }
 
 $paginationQuery = ['q' => $search];
-$footerHtml = dhListingPagination($page, $totalPages, $totalRows, $paginationQuery, 'page', '', 'patients');
+$footerHtml = dhListingPagination($page, $totalPages, $totalRows, $paginationQuery, 'page', '', 'patients', 'card-header dh-pat-pagination');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -83,7 +83,12 @@ $footerHtml = dhListingPagination($page, $totalPages, $totalRows, $paginationQue
 
     <main class="denthub-main">
     <div class="container-fluid py-4">
-        <h1 class="denthub-page-title"><i class="bi bi-people me-2"></i> Patient Management</h1>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+            <h1 class="denthub-page-title mb-0"><i class="bi bi-people me-2"></i> Patient Management</h1>
+            <a href="add-appointment.php" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Add New Appointment
+            </a>
+        </div>
 
         <?php dhPatientsSearchForm($search, 'Search all patients', 'Name, patient number or phone'); ?>
 

@@ -6,6 +6,9 @@
  * 30-minute starts, last start 17:30), clinic_operating_hours per branch and
  * the weekly dentist_schedules template rows.
  *
+ * Also runs the automatic No Show job for confirmed appointments past their
+ * branch's closing time plus one hour, and the 1-day/1-hour reminders.
+ *
  * These are the write statements that used to run on every calendar and
  * slot-fetching request (see ensureClinicBookingWindow() in
  * includes/functions.php). They now run only here, so read-only pages perform
@@ -56,12 +59,23 @@ try {
         error_log('clinic-maintenance reminders: ' . $reminderError->getMessage());
     }
 
+    // Automatic No Show for confirmed appointments that were never updated.
+    // Safe to run repeatedly: updateAppointmentStatus() only transitions rows
+    // that are still confirmed, and notifications use a stable dedupe key.
+    $noShow = ['marked' => 0];
+    try {
+        $noShow = autoMarkConfirmedNoShow();
+    } catch (Throwable $noShowError) {
+        error_log('clinic-maintenance no-show: ' . $noShowError->getMessage());
+    }
+
     $result = [
         'success' => true,
         'message' => 'Clinic booking window synchronized',
         'active_time_slots' => (int)($slots['c'] ?? 0),
         'branches_with_hours' => (int)($hours['c'] ?? 0),
         'active_dentist_schedules' => (int)($schedules['c'] ?? 0),
+        'no_show_marked' => (int)($noShow['marked'] ?? 0),
         'reminders_24h' => (int)$reminders['reminder_24h'],
         'reminders_1h' => (int)$reminders['reminder_1h'],
         'reminder_emails_sent' => (int)$reminders['emails_sent'],

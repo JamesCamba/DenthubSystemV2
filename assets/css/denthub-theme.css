@@ -3128,6 +3128,13 @@ body.denthub-app .dh-list-footer {
     border-top: 1px solid var(--a-border, #1E293B);
 }
 
+body.denthub-app .card-header.dh-list-footer,
+body.denthub-app .dh-pat-pagination {
+    border-top: 0;
+    border-bottom: 1px solid var(--a-border, #1E293B);
+    border-radius: 0.65rem 0.65rem 0 0;
+}
+
 body.denthub-app .dh-suggest-wrap {
     position: relative;
 }

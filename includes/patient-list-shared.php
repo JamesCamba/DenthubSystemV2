@@ -33,6 +33,7 @@ if (!function_exists('dhPatientsSearchForm')) {
     {
         ?>
         <div class="card dh-pat-card">
+            <?php echo $footerHtml; ?>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 dh-pat-table">
@@ -75,7 +76,6 @@ if (!function_exists('dhPatientsSearchForm')) {
                     </table>
                 </div>
             </div>
-            <?php echo $footerHtml; ?>
         </div>
         <?php
     }

@@ -60,7 +60,7 @@ while ($row = $res->fetch_assoc()) {
 }
 
 $paginationQuery = ['q' => $search];
-$footerHtml = dhListingPagination($page, $totalPages, $totalRows, $paginationQuery, 'page', '', 'patients');
+$footerHtml = dhListingPagination($page, $totalPages, $totalRows, $paginationQuery, 'page', '', 'patients', 'card-header dh-pat-pagination');
 ?>
 <!DOCTYPE html>
 <html lang="en">

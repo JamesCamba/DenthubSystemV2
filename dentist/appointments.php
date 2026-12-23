@@ -20,8 +20,6 @@ $stmt->execute();
 $dentist = $stmt->get_result()->fetch_assoc();
 $dentist_id = (int)($dentist['dentist_id'] ?? 0);
 
-// Auto-update overdue appointments for this dentist
-autoUpdateOverdueAppointments();
 
 function dentFilterQuery(): array
 {
@@ -51,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     $notes = array_key_exists('notes', $_POST) ? sanitize((string)$_POST['notes']) : null;
 
     // Verify appointment belongs to this dentist
-    $checkStmt = $db->prepare("SELECT appointment_id, status, appointment_date FROM appointments WHERE appointment_id = ? AND dentist_id = ?");
+    $checkStmt = $db->prepare("SELECT appointment_id, status, appointment_date, appointment_time FROM appointments WHERE appointment_id = ? AND dentist_id = ?");
     $checkStmt->bind_param("ii", $appointment_id, $dentist_id);
     $checkStmt->execute();
     $target = $checkStmt->get_result()->fetch_assoc();
@@ -62,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
         if ($new_status === $target['status']) {
             $unchanged = true;
         } else {
-            $allowed = array_keys(getAvailableStatusOptions($target['status'], $target['appointment_date']));
+            $allowed = array_keys(getAvailableStatusOptions($target['status'], $target['appointment_date'], $target['appointment_time'] ?? null));
             if (in_array($new_status, $allowed, true)) {
                 $updated = updateAppointmentStatus($appointment_id, $new_status, $notes, $_SESSION['user_id'] ?? null);
             }
@@ -187,7 +185,7 @@ function renderDentistRows(array $rows, string $returnUrl, string $dentistName):
     }
     $html = '';
     foreach ($rows as $row) {
-        $statusOptions = getAvailableStatusOptions($row['status'], $row['appointment_date']);
+        $statusOptions = getAvailableStatusOptions($row['status'], $row['appointment_date'], $row['appointment_time'] ?? null);
         $isLocked = in_array($row['status'], ['completed', 'cancelled', 'no_show'], true) || count($statusOptions) <= 1;
         $dentistLabel = $row['dentist_name'] ?: ($dentistName ?: 'Not assigned');
 

@@ -390,6 +390,43 @@ class Mailer {
     }
 
     /**
+     * Send appointment no-show notification to patient
+     */
+    public function sendAppointmentNoShow($to, $name, $appointmentData) {
+        $subject = 'Appointment Marked as No Show - Denthub Dental Clinic';
+        $html    = $this->getAppointmentNoShowTemplate($name, $appointmentData);
+        $text    = "Your appointment was marked as no show.\n\nReference: {$appointmentData['appointment_number']}\nDate: {$appointmentData['date']}\nTime: {$appointmentData['time']}\nService: {$appointmentData['service']}\n\nIf you would like to schedule a new appointment, please contact the clinic.";
+
+        if ($this->driver === 'maileroo' && $this->apiKey) {
+            return $this->sendViaMaileroo($to, $subject, $html, $text, $name);
+        }
+        if ($this->driver === 'sendgrid' && $this->apiKey) {
+            return $this->sendViaSendGrid($to, $subject, $html, $text, $name);
+        }
+        if ($this->driver === 'brevo' && $this->apiKey) {
+            return $this->sendViaBrevo($to, $subject, $html, $text, $name);
+        }
+        if ($this->driver === 'resend' && $this->apiKey) {
+            return $this->sendViaResend($to, $subject, $html, $text, $name);
+        }
+
+        try {
+            $this->mail->clearAddresses();
+            $this->mail->addAddress($to, $name);
+            $this->mail->isHTML(true);
+            $this->mail->Subject = $subject;
+            $this->mail->Body    = $html;
+            $this->mail->AltBody = $text;
+
+            $this->mail->send();
+            return true;
+        } catch (Exception $e) {
+            error_log("Mailer Error: {$this->mail->ErrorInfo}");
+            return false;
+        }
+    }
+
+    /**
      * Send appointment cancellation due to a blocked clinic date.
      * Uses existing drivers (including Brevo) just like other templates.
      */
@@ -557,6 +594,29 @@ class Mailer {
         $templatePath = __DIR__ . '/../templates/appointment_cancelled.html';
         if (!file_exists($templatePath)) {
             return "Hello $name,\n\nYour appointment has been cancelled.\nReference: " . ($appointmentData['appointment_number'] ?? '') . "\nDate: " . ($appointmentData['date'] ?? '') . "\nTime: " . ($appointmentData['time'] ?? '') . "\n\nPlease contact the clinic to reschedule if needed.";
+        }
+        $template = file_get_contents($templatePath);
+        $template = str_replace('{{NAME}}', htmlspecialchars($name), $template);
+        $template = str_replace('{{APPOINTMENT_NUMBER}}', htmlspecialchars($appointmentData['appointment_number'] ?? ''), $template);
+        $template = str_replace('{{SERVICE}}', htmlspecialchars($appointmentData['service'] ?? ''), $template);
+        $template = str_replace('{{DATE}}', htmlspecialchars($appointmentData['date'] ?? ''), $template);
+        $template = str_replace('{{TIME}}', htmlspecialchars($appointmentData['time'] ?? ''), $template);
+        $dentistRow = !empty($appointmentData['dentist']) ? '<tr><td style="padding: 8px 0; color: #333333; font-weight: bold;">Dentist:</td><td style="padding: 8px 0; color: #666666;">' . htmlspecialchars($appointmentData['dentist']) . '</td></tr>' : '';
+        $template = str_replace('{{DENTIST_ROW}}', $dentistRow, $template);
+        return $template;
+    }
+
+    /**
+     * Get appointment no-show email template
+     */
+    private function getAppointmentNoShowTemplate($name, $appointmentData) {
+        $templatePath = __DIR__ . '/../templates/appointment_no_show.html';
+        if (!file_exists($templatePath)) {
+            return "Hello $name,<br><br>Your appointment on " . htmlspecialchars($appointmentData['date'] ?? '') .
+                " at " . htmlspecialchars($appointmentData['time'] ?? '') . " was marked as no show.<br><br>" .
+                "Reference: " . htmlspecialchars($appointmentData['appointment_number'] ?? '') . "<br>" .
+                "Service: " . htmlspecialchars($appointmentData['service'] ?? '') . "<br><br>" .
+                "If you would like to schedule a new appointment, please contact the clinic.";
         }
         $template = file_get_contents($templatePath);
         $template = str_replace('{{NAME}}', htmlspecialchars($name), $template);
